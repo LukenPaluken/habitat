@@ -1,108 +1,68 @@
-import type { Currency, OperationType } from "./seller-types";
+import type { Currency, OperationType } from "@/types/api";
 
-const LOCALE = "es-AR";
+const amountFormat = new Intl.NumberFormat("es-AR", {
+  maximumFractionDigits: 0,
+});
 
+const dateTimeFormat = new Intl.DateTimeFormat("es-AR", {
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+});
+
+const relativeFormat = new Intl.RelativeTimeFormat("es", { numeric: "auto" });
+
+/** "USD 120.000", "$ 450.000", and "/mes" when it is a rental. */
 export function formatPrice(
-  price: string | number,
+  price: string,
   currency: Currency,
   operation?: OperationType
 ): string {
-  const value = Number(price);
-  const amount = new Intl.NumberFormat(LOCALE, {
-    maximumFractionDigits: Number.isInteger(value) ? 0 : 2,
-  }).format(value);
-  return `${currency} ${amount}${operation === "Alquiler" ? "/mes" : ""}`;
+  const amount = amountFormat.format(Number(price));
+  const label = currency === "USD" ? `USD ${amount}` : `$ ${amount}`;
+  return operation === "Alquiler" ? `${label}/mes` : label;
 }
 
-export function formatNumber(value: number): string {
-  return new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 1 }).format(
-    value
-  );
+export function formatArea(squareMeters: number): string {
+  return `${amountFormat.format(squareMeters)} m²`;
 }
 
-const timeFormat = new Intl.DateTimeFormat(LOCALE, {
-  hour: "2-digit",
-  minute: "2-digit",
-  hour12: false,
-});
-const longDateFormat = new Intl.DateTimeFormat(LOCALE, {
-  day: "numeric",
-  month: "short",
-  year: "numeric",
-});
-
-const visitDayFormat = new Intl.DateTimeFormat(LOCALE, {
-  weekday: "long",
-  day: "numeric",
-  month: "long",
-});
-
-/** "Viernes 20 de noviembre" */
-export function formatVisitDay(iso: string): string {
-  const text = visitDayFormat.format(new Date(iso)).replace(",", "");
-  return text.charAt(0).toUpperCase() + text.slice(1);
+/** 3.7 -> "3,7". */
+export function formatRating(rating: number): string {
+  return rating.toLocaleString("es-AR", {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  });
 }
 
-/** "09:29 hs" */
-export function formatVisitTime(iso: string): string {
-  return `${timeFormat.format(new Date(iso))} hs`;
+export function formatDateTime(iso: string): string {
+  return dateTimeFormat.format(new Date(iso));
 }
 
-export function formatDate(iso: string): string {
-  return longDateFormat.format(new Date(iso)).replace(/\./g, "");
-}
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
 
-const relativeFormat = new Intl.RelativeTimeFormat(LOCALE, { numeric: "auto" });
-
-/** "hace 10 min", "ayer", "hace 3 días"; pasada una semana, la fecha. */
-export function formatRelative(iso: string, now: number = Date.now()): string {
-  const seconds = Math.round((new Date(iso).getTime() - now) / 1000);
-  const abs = Math.abs(seconds);
-
-  if (abs < 45) return "hace un momento";
-  if (abs < 3600)
-    return relativeFormat.format(Math.round(seconds / 60), "minute");
-  if (abs < 86400)
-    return relativeFormat.format(Math.round(seconds / 3600), "hour");
-  if (abs < 7 * 86400) {
-    return relativeFormat.format(Math.round(seconds / 86400), "day");
+/** "hace 5 minutos", "ayer", "hace 3 días"; older than a week: the date. */
+export function formatRelativeDate(iso: string, now = Date.now()): string {
+  const elapsed = now - new Date(iso).getTime();
+  if (elapsed < MINUTE) return "recién";
+  if (elapsed < HOUR) {
+    return relativeFormat.format(-Math.floor(elapsed / MINUTE), "minute");
   }
-  return formatDate(iso);
+  if (elapsed < DAY) {
+    return relativeFormat.format(-Math.floor(elapsed / HOUR), "hour");
+  }
+  if (elapsed < 7 * DAY) {
+    return relativeFormat.format(-Math.floor(elapsed / DAY), "day");
+  }
+  return formatDateTime(iso);
 }
 
-const monthFormat = new Intl.DateTimeFormat(LOCALE, {
-  month: "short",
-  timeZone: "UTC",
-});
-const monthLongFormat = new Intl.DateTimeFormat(LOCALE, {
-  month: "long",
-  year: "numeric",
-  timeZone: "UTC",
-});
-
-function monthDate(key: string): Date {
-  const [year, month] = key.split("-").map(Number);
-  return new Date(Date.UTC(year, month - 1, 1));
-}
-
-/** "2026-08" -> "ago" */
-export function formatMonthShort(key: string): string {
-  return monthFormat.format(monthDate(key)).replace(".", "");
-}
-
-/** "2026-08" -> "agosto de 2026" */
-export function formatMonthLong(key: string): string {
-  return monthLongFormat.format(monthDate(key));
-}
-
-export function plural(count: number, one: string, many: string): string {
-  return count === 1 ? one : many;
-}
-
-/** Iniciales para el monograma cuando la inmobiliaria no tiene logo. */
-export function initialsOf(name: string): string {
-  const words = name.trim().split(/\s+/).filter(Boolean);
-  return (
-    (words[0]?.[0] ?? "") + (words.length > 1 ? (words[1]?.[0] ?? "") : "")
-  ).toUpperCase();
+/** Value for `<input type="datetime-local" min=...>`: local time, no seconds. */
+export function toDateTimeLocalValue(date: Date): string {
+  const offset = date.getTimezoneOffset() * MINUTE;
+  return new Date(date.getTime() - offset).toISOString().slice(0, 16);
 }

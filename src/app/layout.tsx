@@ -1,31 +1,19 @@
-import type { Metadata } from "next";
-import { IBM_Plex_Mono, IBM_Plex_Sans, Newsreader } from "next/font/google";
+import type { Metadata, Viewport } from "next";
+import { SiteHeader } from "@/components/layout/SiteHeader";
 import "./globals.css";
 
-const sans = IBM_Plex_Sans({
-  subsets: ["latin"],
-  weight: ["400", "500", "600"],
-  variable: "--font-sans",
-  display: "swap",
-});
-
-const serif = Newsreader({
-  subsets: ["latin"],
-  style: ["normal", "italic"],
-  variable: "--font-serif",
-  display: "swap",
-});
-
-const mono = IBM_Plex_Mono({
-  subsets: ["latin"],
-  weight: ["400", "500"],
-  variable: "--font-mono",
-  display: "swap",
-});
-
 export const metadata: Metadata = {
-  title: { default: "Habitat", template: "%s · Habitat" },
-  description: "Marketplace inmobiliario",
+  title: {
+    default: "Habitat · Propiedades en venta y alquiler",
+    template: "%s · Habitat",
+  },
+  description:
+    "Encontrá casas, departamentos, terrenos y locales en venta y alquiler. Consultá y pedí una visita sin registrarte.",
+};
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
 };
 
 export default function RootLayout({
@@ -34,11 +22,13 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html
-      lang="es-AR"
-      className={`${sans.variable} ${serif.variable} ${mono.variable}`}
-    >
-      <body>{children}</body>
+    <html lang="es">
+      <body className="min-h-screen font-sans">
+        <SiteHeader />
+        <main className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
+          {children}
+        </main>
+      </body>
     </html>
   );
 }

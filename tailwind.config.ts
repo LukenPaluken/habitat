@@ -1,50 +1,27 @@
 import type { Config } from "tailwindcss";
 
-// Paleta de papel y tinta: fondo cálido, texto casi negro, y un único acento
-// (ladrillo) reservado para la acción principal y los contadores.
-const config: Config = {
+const config = {
   content: ["./src/**/*.{ts,tsx}"],
   theme: {
     extend: {
       colors: {
-        paper: "#F1EDE3",
-        sheet: "#FAF8F2",
-        ink: "#1B1915",
-        graphite: "#4A453C",
-        stone: "#6A6355",
-        rule: "#D6CFBF",
-        "rule-strong": "#B5AC97",
-        brick: {
-          DEFAULT: "#B8451F",
-          deep: "#963614",
-          wash: "#F3E0D6",
+        // One accent colour for the whole site (buttons, links, focus rings).
+        brand: {
+          50: "#eefaf6",
+          100: "#d5f2e8",
+          200: "#aee4d2",
+          300: "#7cceb7",
+          400: "#4ab299",
+          500: "#2a967f",
+          600: "#1e7868",
+          700: "#1a6055",
+          800: "#184d45",
+          900: "#163f3a",
         },
-        moss: { DEFAULT: "#2F5233", wash: "#DDE7D6" },
-        ochre: { DEFAULT: "#7A5412", wash: "#F2E4C2" },
-        slate: { DEFAULT: "#28496B", wash: "#D9E3EE" },
-        // Series del gráfico mensual (validadas contra el fondo `sheet`).
-        chart: { published: "#1F6BB5", closed: "#B8451F" },
-      },
-      fontFamily: {
-        sans: ["var(--font-sans)", "system-ui", "sans-serif"],
-        serif: ["var(--font-serif)", "Georgia", "serif"],
-        mono: ["var(--font-mono)", "ui-monospace", "monospace"],
-      },
-      borderRadius: {
-        DEFAULT: "3px",
-      },
-      keyframes: {
-        rise: {
-          "0%": { opacity: "0", transform: "translateY(6px)" },
-          "100%": { opacity: "1", transform: "translateY(0)" },
-        },
-      },
-      animation: {
-        rise: "rise 180ms ease-out",
       },
     },
   },
   plugins: [],
-};
+} satisfies Config;
 
 export default config;

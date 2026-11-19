@@ -41,6 +41,15 @@ export const getById = handler<IdParams>(async (_request, { params }) => {
   return ok(await propertyService.getDetail(id, viewer?.id));
 });
 
+// DELETE /api/properties/:id  (only a draft; anything published is closed with CANCELADA)
+export const removeDraft = handler<IdParams>(async (_request, { params }) => {
+  const id = uuidParam((await params).id);
+  const { agency } = await requireAgency();
+
+  await propertyService.removeDraft(agency.id, id);
+  return success();
+});
+
 // PATCH /api/properties/:id
 export const update = handler<IdParams>(async (request, { params }) => {
   const id = uuidParam((await params).id);
@@ -71,11 +80,10 @@ export const listOwn = handler(async (request) => {
   );
 });
 
-// DELETE /api/properties/:id  (only drafts can be deleted)
-export const removeDraft = handler<IdParams>(async (_request, { params }) => {
+// GET /api/properties/:id/status-history  (the owner's audit log, oldest first)
+export const statusHistory = handler<IdParams>(async (_request, { params }) => {
   const id = uuidParam((await params).id);
   const { agency } = await requireAgency();
 
-  await propertyService.removeDraft(agency.id, id);
-  return success();
+  return ok(await propertyService.getStatusHistory(agency.id, id));
 });
