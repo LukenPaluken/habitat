@@ -8,6 +8,8 @@ import { propertyStateHistory } from "./property-state-history.model";
 import { comments } from "./comment.model";
 import { visitRequests } from "./visit-request.model";
 import { activities } from "./activity.model";
+import { featuredListings } from "./featured-listing.model";
+import { creditMovements } from "./credit-movement.model";
 
 // MODEL layer: every Drizzle relation lives here (and not next to each table)
 // so the entity files never import each other in a cycle. These enable
@@ -21,6 +23,7 @@ export const agenciesRelations = relations(agencies, ({ one, many }) => ({
   properties: many(properties),
   reviews: many(reviews),
   activities: many(activities),
+  creditMovements: many(creditMovements),
 }));
 
 export const reviewsRelations = relations(reviews, ({ one }) => ({
@@ -39,6 +42,7 @@ export const propertiesRelations = relations(properties, ({ one, many }) => ({
   stateHistory: many(propertyStateHistory),
   comments: many(comments),
   visitRequests: many(visitRequests),
+  featuredListings: many(featuredListings),
 }));
 
 export const propertyImagesRelations = relations(propertyImages, ({ one }) => ({
@@ -78,3 +82,28 @@ export const activitiesRelations = relations(activities, ({ one }) => ({
     references: [agencies.id],
   }),
 }));
+
+export const featuredListingsRelations = relations(
+  featuredListings,
+  ({ one, many }) => ({
+    property: one(properties, {
+      fields: [featuredListings.propertyId],
+      references: [properties.id],
+    }),
+    movements: many(creditMovements),
+  })
+);
+
+export const creditMovementsRelations = relations(
+  creditMovements,
+  ({ one }) => ({
+    agency: one(agencies, {
+      fields: [creditMovements.agencyId],
+      references: [agencies.id],
+    }),
+    featured: one(featuredListings, {
+      fields: [creditMovements.featuredId],
+      references: [featuredListings.id],
+    }),
+  })
+);

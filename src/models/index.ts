@@ -11,4 +11,6 @@ export * from "./property-state-history.model";
 export * from "./comment.model";
 export * from "./visit-request.model";
 export * from "./activity.model";
+export * from "./featured-listing.model";
+export * from "./credit-movement.model";
 export * from "./relations";

@@ -2,7 +2,7 @@
 // HTTP. The controller layer (`src/controllers/http.ts`) is the only place that
 // maps them to status codes:
 //   ValidationError 400 · UnauthorizedError 401 · ForbiddenError 403
-//   NotFoundError 404 · ConflictError 409
+//   NotFoundError 404 · ConflictError 409 · InsufficientCreditsError 422
 
 export class ValidationError extends Error {
   constructor(
@@ -43,5 +43,17 @@ export class ConflictError extends Error {
   ) {
     super(message);
     this.name = "ConflictError";
+  }
+}
+
+// The agency doesn't have enough credits for the operation. It is not a
+// ConflictError (409) on purpose: the screen needs to tell "you can't afford
+// it" (offer to top up) apart from "someone changed it first" (reload).
+export class InsufficientCreditsError extends Error {
+  constructor(public readonly required: number) {
+    super(
+      `No tenés créditos suficientes: necesitás ${required}. Cargá créditos e intentá de nuevo.`
+    );
+    this.name = "InsufficientCreditsError";
   }
 }

@@ -60,7 +60,9 @@ function containsPattern(value: string): string {
   return `%${value.replace(/[\\%_]/g, "\\$&")}%`;
 }
 
-function buildWhere(filters: PropertyFilters): SQL | undefined {
+// Shared with the featured listings: they are filtered by operation, type and
+// zone with exactly the same conditions as the listing.
+export function buildWhere(filters: PropertyFilters): SQL | undefined {
   const conditions: (SQL | undefined)[] = [];
 
   if (filters.statuses?.length)
@@ -139,6 +141,18 @@ export async function search(
     total,
   };
   return result;
+}
+
+// The same shape as a listing item (agency + gallery), for a set of ids.
+export async function findCardsByIds(ids: string[], executor: DbExecutor = db) {
+  if (ids.length === 0) return [];
+  return executor.query.properties.findMany({
+    where: inArray(properties.id, ids),
+    with: {
+      agency: { columns: { id: true, fantasyName: true, logoUrl: true } },
+      images: { orderBy: (images, { asc }) => [asc(images.order)] },
+    },
+  });
 }
 
 export async function findById(

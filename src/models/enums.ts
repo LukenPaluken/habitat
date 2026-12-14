@@ -41,6 +41,22 @@ export const activityTypeEnum = pgEnum("activity_type", [
   "new_visit",
   "property_state_change",
   "new_review",
+  "featured_finished",
+  "featured_cancelled",
+]);
+
+// Lifecycle of a featured listing (a property promoted with credits).
+export const featuredStatusEnum = pgEnum("featured_status", [
+  "ACTIVO",
+  "SUSPENDIDO",
+  "FINALIZADO",
+  "CANCELADO",
+]);
+
+export const creditMovementTypeEnum = pgEnum("credit_movement_type", [
+  "CARGA",
+  "CONSUMO",
+  "REINTEGRO",
 ]);
 
 export type PropertyType = (typeof propertyTypeEnum.enumValues)[number];
@@ -50,3 +66,6 @@ export type PropertyStatus = (typeof propertyStatusEnum.enumValues)[number];
 export type VisitRequestStatus =
   (typeof visitRequestStatusEnum.enumValues)[number];
 export type ActivityType = (typeof activityTypeEnum.enumValues)[number];
+export type FeaturedStatus = (typeof featuredStatusEnum.enumValues)[number];
+export type CreditMovementType =
+  (typeof creditMovementTypeEnum.enumValues)[number];

@@ -3,6 +3,7 @@ import { ZodError } from "zod";
 import {
   ConflictError,
   ForbiddenError,
+  InsufficientCreditsError,
   NotFoundError,
   UnauthorizedError,
   ValidationError,
@@ -69,6 +70,12 @@ export function errorResponse(error: unknown): NextResponse {
   if (error instanceof NotFoundError) {
     return NextResponse.json({ error: error.message }, { status: 404 });
   }
+  if (error instanceof InsufficientCreditsError) {
+    return NextResponse.json(
+      { error: error.message, details: { required: error.required } },
+      { status: 422 }
+    );
+  }
   if (error instanceof ConflictError) {
     return NextResponse.json(
       { error: error.message, details: error.details },
@@ -103,6 +110,11 @@ export function created<T>(data: T, location?: string): NextResponse {
   );
 }
 
+// 204: the action worked and there is nothing to send back.
+export function noContent(): NextResponse {
+  return new NextResponse(null, { status: 204 });
+}
+
 export function success(): NextResponse {
   return NextResponse.json({ success: true });
 }
@@ -110,9 +122,11 @@ export function success(): NextResponse {
 // `{ data: [...], meta: { total, page, limit, totalPages } }`
 export function paginated<T>(
   result: Paginated<T>,
-  extraMeta: Record<string, unknown> = {}
+  extraMeta: Record<string, unknown> = {},
+  extraBody: Record<string, unknown> = {}
 ): NextResponse {
   return NextResponse.json({
+    ...extraBody,
     data: result.items,
     meta: {
       total: result.total,

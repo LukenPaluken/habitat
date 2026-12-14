@@ -44,22 +44,24 @@ export const listAll = handler(async (request) => {
     tag: queryValuesOf(request, "tag"),
   });
 
-  return paginated(
-    await searchService.searchPublished(
-      {
-        propertyType: query.type,
-        operationType: query.operation,
-        text: query.q,
-        neighborhood: query.neighborhood,
-        currency: query.currency,
-        minPrice: query.minPrice,
-        maxPrice: query.maxPrice,
-        minRooms: query.rooms,
-        tags: tag,
-      },
-      { page, limit, sort }
-    )
+  const { featured, ...result } = await searchService.searchPublished(
+    {
+      propertyType: query.type,
+      operationType: query.operation,
+      text: query.q,
+      neighborhood: query.neighborhood,
+      currency: query.currency,
+      minPrice: query.minPrice,
+      maxPrice: query.maxPrice,
+      minRooms: query.rooms,
+      tags: tag,
+    },
+    { page, limit, sort }
   );
+
+  // `{ data, meta, featured }`: the featured block travels beside the results
+  // and does not change their order, total or pagination.
+  return paginated(result, {}, { featured });
 });
 
 export const byType = handler<{ type: string }>(async (request, { params }) => {

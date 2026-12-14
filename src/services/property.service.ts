@@ -16,6 +16,7 @@ import { withTransaction } from "@/repositories/executor";
 import * as propertyRepository from "@/repositories/property.repository";
 import * as stateHistoryRepository from "@/repositories/property-state-history.repository";
 import * as visitRepository from "@/repositories/visit-request.repository";
+import * as featuredService from "./featured.service";
 
 // SERVICE layer: business rules for the lifecycle of a property. It knows
 // nothing about HTTP (no Request/Response) and nothing about SQL (it only talks
@@ -106,10 +107,23 @@ export async function listOwn(
   filters: { status?: PropertyStatus },
   pagination: PaginationParams & { sort: PropertySort }
 ) {
-  return propertyRepository.search(
+  const result = await propertyRepository.search(
     { agencyId, statuses: filters.status ? [filters.status] : undefined },
     pagination
   );
+
+  // Each property says whether it has an open featured listing and how many
+  // impressions are left.
+  const featuredByProperty = await featuredService.summarizeOpenByProperty(
+    result.items.map((item) => item.id)
+  );
+  return {
+    ...result,
+    items: result.items.map((item) => ({
+      ...item,
+      featured: featuredByProperty.get(item.id) ?? null,
+    })),
+  };
 }
 
 // The audit log of a property, oldest first. Only its agency can read it.
@@ -165,7 +179,7 @@ export async function changeStatus(
     );
   }
 
-  // Status + audit log + notification succeed or fail together.
+  // Status + audit log + featured listing + notification succeed or fail together.
   return withTransaction(async (tx) => {
     const updated = await propertyRepository.updateStatus(
       propertyId,
@@ -186,6 +200,14 @@ export async function changeStatus(
         newState: newStatus,
       },
       tx
+    );
+
+    // Pause / republish / close the featured listing of this property in the
+    // same transaction (and refund its unused impressions when it closes).
+    await featuredService.syncWithProperty(
+      tx,
+      { id: propertyId, agencyId, title: property.title },
+      newStatus
     );
 
     await activityRepository.create(

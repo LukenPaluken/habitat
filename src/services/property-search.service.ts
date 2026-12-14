@@ -9,6 +9,7 @@ import type {
 import * as agencyRepository from "@/repositories/agency.repository";
 import * as propertyRepository from "@/repositories/property.repository";
 import type { PropertyFilters } from "@/repositories/property.repository";
+import * as featuredService from "./featured.service";
 
 // SERVICE layer: the public property searches. There is ONE function per
 // filter (each one backs its own endpoint), plus a few combos for the searches
@@ -33,11 +34,22 @@ export function listAll(listing: Listing) {
 
 // The Home page: any combination of the filters below, in one query. Only the
 // public-facing filters are accepted (never `statuses` or `agencyId`).
-export function searchPublished(
+//
+// It also returns the block of featured listings of that search (at most 2,
+// rebuilt on every page). The block only looks at operation, type and zone.
+// The normal search runs first: a request that fails validation consumes
+// nothing.
+export async function searchPublished(
   filters: Omit<PropertyFilters, "statuses" | "agencyId">,
   listing: Listing
 ) {
-  return listPublished(filters, listing);
+  const result = await listPublished(filters, listing);
+  const featured = await featuredService.pickForListing({
+    propertyType: filters.propertyType,
+    operationType: filters.operationType,
+    neighborhood: filters.neighborhood,
+  });
+  return { ...result, featured };
 }
 
 // --- one endpoint per filter ----------------------------------------------
