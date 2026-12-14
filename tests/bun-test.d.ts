@@ -16,6 +16,9 @@ declare module "bun:test" {
     toBeGreaterThan(value: number): void;
     toBeGreaterThanOrEqual(value: number): void;
     toBeLessThan(value: number): void;
+    toBeLessThanOrEqual(value: number): void;
+    toMatchObject(expected: object): void;
+    toHaveProperty(path: string): void;
     toBeInstanceOf(type: abstract new (...args: never[]) => unknown): void;
     toMatch(pattern: RegExp | string): void;
   }

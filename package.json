@@ -17,6 +17,8 @@
     "db:studio": "drizzle-kit studio",
     "db:seed": "bun run src/db/seed.ts",
     "db:reset": "bun run src/db/reset.ts",
+    "jobs:expire": "bun run scripts/run-expiration-job.ts",
+    "demo:race": "bun run scripts/race-demo.ts",
     "prepare": "husky",
     "test": "bun test"
   },

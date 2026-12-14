@@ -20,6 +20,8 @@ function messageFor(status: number): string {
       return "No tenés permiso para hacer esto.";
     case 409:
       return "La acción no se pudo completar porque el estado cambió. Probá de nuevo.";
+    case 422:
+      return "La acción no está permitida en este momento.";
     default:
       return "Tuvimos un problema de nuestro lado. Intentá de nuevo en unos minutos.";
   }
@@ -34,16 +36,18 @@ export class ApiError extends Error {
     /** Names of the fields the server found at fault (400/409), e.g. `proposedDate`. */
     readonly invalidFields: string[] = [],
     /** True when `serverMessage` is meant for people and is what `message` shows. */
-    readonly fromServer = false
+    readonly fromServer = false,
+    /** Stable code of the failure (`QUOTA_EXCEEDED`, `CONCURRENT_OPERATION`...). */
+    readonly code?: string
   ) {
     super(fromServer && serverMessage ? serverMessage : messageFor(status));
     this.name = "ApiError";
   }
 }
 
-// The API explains its 400/403/404/409 in Spanish, for whoever is using the
-// screen, so those reach them as they are. 401 and 5xx keep the generic text.
-const EXPLAINED_STATUSES = [400, 403, 404, 409];
+// The API explains its 400/403/404/409/422 in Spanish, for whoever is using
+// the screen, so those reach them as they are. 401 and 5xx keep the generic text.
+const EXPLAINED_STATUSES = [400, 403, 404, 409, 422];
 
 // Which fields did a 400/409 complain about? Zod issues carry their `path`; the
 // domain's own errors name it as `details: { field }`.
@@ -83,7 +87,8 @@ async function request<T>(url: string, init: RequestInit = {}): Promise<T> {
       response.status,
       typeof body?.error === "string" ? body.error : undefined,
       invalidFieldsOf(body),
-      EXPLAINED_STATUSES.includes(response.status)
+      EXPLAINED_STATUSES.includes(response.status),
+      typeof body?.code === "string" ? body.code : undefined
     );
   }
   return body as T;
@@ -123,6 +128,15 @@ export const patch = <T>(url: string, body?: unknown) =>
 export const put = <T>(url: string, body?: unknown) =>
   send<T>("PUT", url, body);
 export const del = (url: string) => request<unknown>(url, { method: "DELETE" });
+
+/**
+ * The action failed because the data on screen is stale (someone took the
+ * last slot, a listing expired, another tab changed it): the screen should
+ * reload what it shows instead of keeping the old state.
+ */
+export function isStaleStateError(error: ApiError): boolean {
+  return error.status === 409 || error.status === 422 || error.status === 404;
+}
 
 /** `error.message`, or `text` for a 409 (a state conflict) the API didn't explain. */
 export function onConflict(error: ApiError, text: string): string {

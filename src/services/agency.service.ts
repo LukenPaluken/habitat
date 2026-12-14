@@ -4,6 +4,7 @@ import type { Agency, PropertyStatus } from "@/models";
 import * as agencyRepository from "@/repositories/agency.repository";
 import * as propertyRepository from "@/repositories/property.repository";
 import * as reviewRepository from "@/repositories/review.repository";
+import { listPublished } from "./property-search.service";
 
 // SERVICE layer: agency profile rules.
 
@@ -97,8 +98,9 @@ export async function getPublicPage(agencyId: string) {
 
   const [stats, properties, reviews] = await Promise.all([
     reviewRepository.statsByAgency(agencyId),
-    propertyRepository.search(
-      { agencyId, statuses: ["PUBLICADA"] },
+    // Same rule as the public listing: published and not expired.
+    listPublished(
+      { agencyId },
       { page: 1, limit: PAGE_PREVIEW_PROPERTIES, sort: "date_desc" }
     ),
     reviewRepository.listByAgency(agencyId, {

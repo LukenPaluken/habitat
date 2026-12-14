@@ -98,9 +98,15 @@ export const combinedSearchQuerySchema = listQuerySchema
     { message: "El precio mínimo no puede ser mayor que el máximo." }
   );
 
-// Agency's own properties: any status, optionally narrowed to one.
+// Agency's own properties: any status, optionally narrowed to one, and
+// `?expiring=true` for the "Por vencer" filter (PUBLICADA expiring within 7
+// days, including the already expired ones the job hasn't paused yet).
 export const myPropertiesQuerySchema = listQuerySchema.extend({
   status: z.enum(propertyStatusEnum.enumValues).optional(),
+  expiring: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((value) => value === "true"),
 });
 
 // Combos for the searches that repeat the most ("casas en venta", "casas en

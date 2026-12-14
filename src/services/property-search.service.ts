@@ -9,20 +9,26 @@ import type {
 import * as agencyRepository from "@/repositories/agency.repository";
 import * as propertyRepository from "@/repositories/property.repository";
 import type { PropertyFilters } from "@/repositories/property.repository";
+import { toPublicView } from "./property.service";
 
 // SERVICE layer: the public property searches. There is ONE function per
 // filter (each one backs its own endpoint), plus a few combos for the searches
 // that repeat the most. They are all thin on purpose: the only rule they add is
-// "the public only sees PUBLICADA properties". The query itself is built once,
-// in the property repository.
+// "the public only sees PUBLICADA properties that haven't expired" (even if
+// the expiry job hasn't paused them yet), without their expiry data. The query
+// itself is built once, in the property repository.
 
 type Listing = PaginationParams & { sort: PropertySort };
 
-function listPublished(filters: PropertyFilters, listing: Listing) {
-  return propertyRepository.search(
-    { ...filters, statuses: ["PUBLICADA"] },
+export async function listPublished(
+  filters: PropertyFilters,
+  listing: Listing
+) {
+  const page = await propertyRepository.search(
+    { ...filters, statuses: ["PUBLICADA"], visibleOnly: true },
     listing
   );
+  return { ...page, items: page.items.map(toPublicView) };
 }
 
 // --- no filter / every filter at once ---------------------------------------

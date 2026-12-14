@@ -13,6 +13,9 @@ Habitat is a full-featured real estate web application designed to streamline pr
 - **Listing Management:** Comprehensive CRUD operations for managing property portfolios.
 - **Direct Inquiries:** Integrated lead contact and messaging channels for active listings.
 - **Media Management:** Cloud-optimized image uploads and hosting for high-resolution galleries.
+- **Plans & Listing Expiry:** Básico / Estándar / Premium with a quota of active listings and a duration per
+  listing; listings expire, can be renewed in their last 7 days, and agencies change plan (with a preview and
+  the choice of which listings to keep on a downgrade). See [Plans and listing expiry](#plans-and-listing-expiry).
 
 ---
 
@@ -71,13 +74,24 @@ code in a single place, `src/controllers/http.ts`.
 ## API
 
 Success responses are `{ data }`; paginated ones are `{ data: [...], meta: { total, page, limit, totalPages } }`.
-Errors are `{ error, details? }` with `400` validation (including a property state change the state machine doesn't allow) · `401` no session · `403` not yours · `404` · `409` conflict with the current state (edit of a closed property, a second reply, a visit already answered, someone changed it first).
+Errors are `{ error, code, details? }`:
+
+| HTTP  | `code`                                                                                                                                                                                    | When                                                                    |
+| ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| `400` | `VALIDATION_ERROR`                                                                                                                                                                        | malformed body, query or id; fields a DTO doesn't accept                |
+| `401` | `UNAUTHORIZED`                                                                                                                                                                            | no session                                                              |
+| `403` | `FORBIDDEN`                                                                                                                                                                               | it is another agency's                                                  |
+| `404` | `NOT_FOUND`                                                                                                                                                                               | doesn't exist                                                           |
+| `409` | `CONFLICT` · `CONCURRENT_OPERATION`                                                                                                                                                       | the state changed under you / another operation holds the agency's lock |
+| `422` | `INVALID_TRANSITION` · `QUOTA_EXCEEDED` · `RENEWAL_OUT_OF_WINDOW` · `LISTING_EXPIRED` · `PLAN_UNCHANGED` · `DOWNGRADE_TOO_SOON` · `DOWNGRADE_RESERVED_EXCEED_QUOTA` · `KEEP_LIST_INVALID` | well-formed, but a business rule says no                                |
+
+The whole contract is documented with OpenAPI: **Swagger UI at `/api/docs`**, the spec at `/api/openapi.json`.
 `page` starts at 1 and `limit` is capped at 50.
 
 ### Public
 
 One endpoint per filter, plus two combos for the searches that repeat the most.
-All of them list only `PUBLICADA` properties and accept `?page=&limit=&sort=`
+All of them list only `PUBLICADA` properties **that haven't expired** (the job may not have paused them yet) and accept `?page=&limit=&sort=`
 (`date_desc` · `date_asc` · `price_asc` · `price_desc` · `area_desc` · `area_asc`).
 
 | Endpoint                                                              | Filter                                        |
@@ -143,8 +157,39 @@ service function: the query itself is already built once in
 | `GET /api/agencies/me/reports/monthly`                         | New publications and closed sales/rentals, last 12 months                                          |
 | `GET /api/agencies/me/reports/avg-time-on-market`              | Average days between `PUBLICADA` and `VENDIDA`/`ALQUILADA` (`null` if none)                        |
 | `GET /api/agencies/me/reports`                                 | The three indicators together                                                                      |
+| `GET /api/plans` _(public)_                                    | The plan catalogue                                                                                 |
+| `GET /api/agencies/me/plan`                                    | Current plan, usage (active/quota), `canPublish`, `overQuota`, listings expiring in 7 days         |
+| `GET /api/agencies/me/plan-changes/preview?plan=`              | What a change would do (direction, blockers, what would be paused). Writes nothing                 |
+| `POST /api/agencies/me/plan-changes`                           | Change plan `{ plan, keepPropertyIds? }` → `201`; atomic                                           |
+| `GET /api/agencies/me/plan-changes`                            | Plan change history, with the listings each one paused                                             |
+| `GET /api/agencies/me/properties?expiring=true`                | "Por vencer": published listings expiring in 7 days                                                |
+| `POST /api/properties/:id/renewal`                             | Renew: only in the last 7 days; new expiry = current expiry + plan duration                        |
+| `POST /api/jobs/listing-expiration` _(header `x-cron-secret`)_ | Run one cycle of the expiry job on demand (idempotent)                                             |
 
-Every endpoint is in [`api.http`](api.http), ready to run (see [Trying the API](#trying-the-api)).
+Every endpoint is in [`api.http`](api.http), ready to run (see [Trying the API](#trying-the-api)); the plan and expiry
+validations, permission errors and business-rule errors are in [`request.http`](request.http).
+
+---
+
+## Plans and listing expiry
+
+| Plan       | Active listings | Each listing lasts | Price / month |
+| ---------- | --------------- | ------------------ | ------------- |
+| `BASICO`   | 5               | 30 days            | free          |
+| `ESTANDAR` | 20              | 60 days            | ARS 25.000    |
+| `PREMIUM`  | 50              | 90 days            | ARS 60.000    |
+
+- **Quota.** Active = `PUBLICADA` (not expired) + `RESERVADA`. Publishing, republishing and creating as `PUBLICADA`
+  check it under a row lock on the agency, so two simultaneous publications for the last slot can't both succeed.
+- **Expiry.** Publishing sets `expiresAt = now + duration`. A job inside the server (`src/instrumentation.ts`,
+  every `EXPIRATION_JOB_INTERVAL_MS`, 10 min by default) pauses the expired ones with reason `VENCIMIENTO` and actor
+  `SISTEMA`, and sends the "vence en 7 días" notice once. Expired listings are hidden from the public site **before**
+  the job runs. Run it by hand: `bun run jobs:expire` or `POST /api/jobs/listing-expiration`.
+- **Plan change.** Upgrades apply at once; downgrades let the seller choose which published listings stay (the
+  `RESERVADA` always stay), at most once every 30 days. Everything happens in one transaction.
+
+The design, the migration and the concurrency are explained in [`docs/EXPLICACION-TECNICA.md`](docs/EXPLICACION-TECNICA.md);
+the demo is [`DEMO.md`](DEMO.md).
 
 ---
 
@@ -247,7 +292,7 @@ habitat/
 
    ```bash
    bun run db:migrate   # applies src/db/migrations
-   bun run db:seed      # 3 agencies, 14 properties, comments, visits, reviews (add -- --reset to wipe first)
+   bun run db:seed      # 6 agencies (one per demo case), 136 properties, plans and their history (idempotent)
    ```
 
    The seeded sellers (e.g. `lucia@inmobiliariadelsol.com`) all use the password `habitat123`.
@@ -258,7 +303,7 @@ habitat/
    bun run dev
    ```
 
-Other scripts: `bun run lint` · `bun run typecheck` · `bun run test` · `bun run build` · `bun run db:generate` (after changing a file in `src/models`) · `bun run db:studio`.
+Other scripts: `bun run jobs:expire` (one cycle of the expiry job) · `bun run demo:race` (simultaneous publications against the running app) · `bun run lint` · `bun run typecheck` · `bun run test` · `bun run build` · `bun run db:generate` (after changing a file in `src/models`) · `bun run db:studio`.
 
 Open <http://localhost:3000>. `GET /api/health` answers `{ "status": "ok" }` when the app can reach the database.
 
@@ -280,6 +325,8 @@ Open [`api.http`](api.http) with the _REST Client_ extension (or a JetBrains IDE
 any request top to bottom: the ids each one needs are taken from the answers of the previous ones.
 
 ### Demo script
+
+The plans & expiry demo (≤ 30 min) is in [`DEMO.md`](DEMO.md). The original tour:
 
 1. **Visitor.** On `/` search "vista", filter _Departamento_ + _Alquiler_, change the order, go to page 2 and copy
    the URL: opened in another tab it shows the same results. Open a property: swap photos, read a question and its

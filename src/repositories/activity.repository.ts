@@ -20,6 +20,14 @@ export async function create(
   return created;
 }
 
+export async function createMany(
+  values: NewActivity[],
+  executor: DbExecutor = db
+): Promise<void> {
+  if (values.length === 0) return;
+  await executor.insert(activities).values(values);
+}
+
 export async function findById(
   id: string,
   executor: DbExecutor = db

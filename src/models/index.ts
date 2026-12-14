@@ -3,6 +3,7 @@
 // "@/models".
 export * from "./enums";
 export * from "./auth.model";
+export * from "./plan.model";
 export * from "./agency.model";
 export * from "./review.model";
 export * from "./property.model";
@@ -11,4 +12,5 @@ export * from "./property-state-history.model";
 export * from "./comment.model";
 export * from "./visit-request.model";
 export * from "./activity.model";
+export * from "./plan-change.model";
 export * from "./relations";

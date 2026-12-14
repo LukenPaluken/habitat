@@ -1,4 +1,5 @@
 import {
+  BusinessRuleError,
   ConflictError,
   ForbiddenError,
   NotFoundError,
@@ -10,12 +11,28 @@ import type {
   UpdatePropertyInput,
 } from "@/lib/validations/property";
 import { allowedTransitions, FROZEN_STATUSES } from "@/lib/property-lifecycle";
-import type { Property, PropertySort, PropertyStatus } from "@/models";
+import {
+  addDays,
+  daysUntil,
+  EXPIRY_WARNING_DAYS,
+  isExpired,
+  isRenewable,
+  renewableFrom,
+} from "@/lib/plan-rules";
+import type {
+  PauseReason,
+  Property,
+  PropertySort,
+  PropertyStatus,
+} from "@/models";
+import * as agencyRepository from "@/repositories/agency.repository";
 import * as activityRepository from "@/repositories/activity.repository";
 import { withTransaction } from "@/repositories/executor";
 import * as propertyRepository from "@/repositories/property.repository";
 import * as stateHistoryRepository from "@/repositories/property-state-history.repository";
 import * as visitRepository from "@/repositories/visit-request.repository";
+import * as expirationService from "./listing-expiration.service";
+import * as planService from "./plan.service";
 
 // SERVICE layer: business rules for the lifecycle of a property. It knows
 // nothing about HTTP (no Request/Response) and nothing about SQL (it only talks
@@ -75,12 +92,97 @@ export async function getOwnedProperty(
   return property;
 }
 
+// --- what the seller sees of a listing ----------------------------------------------
+
+/**
+ * A property as its OWNER sees it: everything, plus the expiry worked out
+ * ("vence en N días", whether it can be renewed now). An expired listing the
+ * job hasn't paused yet is shown as what it already is for everybody else:
+ * paused by expiry (`pendingExpiry` says the job hasn't written it yet).
+ */
+export function toSellerView<
+  T extends Pick<Property, "status" | "expiresAt" | "pauseReason">,
+>(property: T) {
+  const pendingExpiry =
+    property.status === "PUBLICADA" && isExpired(property.expiresAt);
+  return {
+    ...property,
+    effectiveStatus: pendingExpiry
+      ? ("PAUSADA" as const)
+      : (property.status as PropertyStatus),
+    effectivePauseReason: pendingExpiry
+      ? ("VENCIMIENTO" as PauseReason)
+      : property.pauseReason,
+    pendingExpiry,
+    daysToExpire:
+      property.status === "PUBLICADA" && property.expiresAt
+        ? daysUntil(property.expiresAt)
+        : null,
+    renewable: isRenewable(property),
+    renewableFrom:
+      property.status === "PUBLICADA" && property.expiresAt
+        ? renewableFrom(property.expiresAt)
+        : null,
+  };
+}
+
+// The columns only the owner may see (the public listing stays minimal).
+const PRIVATE_COLUMNS = [
+  "expiresAt",
+  "pauseReason",
+  "publishedAt",
+  "expiryNoticeFor",
+] as const;
+
+/** A property as the PUBLIC sees it: no expiry or pause data. */
+export function toPublicView<T extends Partial<Property>>(property: T) {
+  const pub: Partial<T> = { ...property };
+  for (const column of PRIVATE_COLUMNS) delete pub[column];
+  // Expired but not paused yet: for the public it is not available any more.
+  if (
+    property.status === "PUBLICADA" &&
+    property.expiresAt !== undefined &&
+    isExpired(property.expiresAt ?? null)
+  ) {
+    pub.status = "PAUSADA";
+  }
+  return pub as Omit<T, (typeof PRIVATE_COLUMNS)[number]>;
+}
+
+// The columns that go with each status (the CHECKs of the model require it):
+// `expiresAt` only while PUBLICADA, `pauseReason` only while PAUSADA.
+function sideEffectsOf(
+  target: PropertyStatus,
+  durationDays: number | null,
+  reason: PauseReason = "MANUAL"
+) {
+  const now = new Date();
+  return {
+    expiresAt:
+      target === "PUBLICADA" && durationDays !== null
+        ? addDays(now, durationDays)
+        : null,
+    pauseReason: target === "PAUSADA" ? reason : null,
+    ...(target === "PUBLICADA"
+      ? { publishedAt: now, expiryNoticeFor: null }
+      : {}),
+  };
+}
+
 export async function create(agencyId: string, input: CreatePropertyInput) {
   assertPropertyRules(input);
 
   return withTransaction(async (tx) => {
+    // Created already PUBLICADA: it takes a slot, so the quota rules apply.
+    let expiry = {};
+    if (input.status === "PUBLICADA") {
+      const { plan, active } = await planService.lockQuota(agencyId, tx);
+      planService.assertRoomForOneMore(plan, active);
+      expiry = sideEffectsOf("PUBLICADA", plan.listingDurationDays);
+    }
+
     const property = await propertyRepository.create(
-      { ...input, agencyId },
+      { ...input, ...expiry, agencyId },
       tx
     );
     // First entry of the audit log (no previous state). The reports need it to
@@ -97,27 +199,34 @@ export async function create(agencyId: string, input: CreatePropertyInput) {
   });
 }
 
-// Drafts are private: only their agency can open them.
+// Drafts are private: only their agency can open them. Only the owner sees
+// the expiry and pause data.
 export async function getDetail(propertyId: string, viewerAgencyId?: string) {
   const property = await propertyRepository.findDetailById(propertyId);
-  const hidden =
-    property?.status === "BORRADOR" && property.agencyId !== viewerAgencyId;
+  const isOwner = property?.agencyId === viewerAgencyId;
+  const hidden = property?.status === "BORRADOR" && !isOwner;
 
   if (!property || hidden)
     throw new NotFoundError("No encontramos la propiedad.");
-  return property;
+  return isOwner ? toSellerView(property) : toPublicView(property);
 }
 
-// "Mis propiedades": every status, optionally narrowed to one.
+// "Mis propiedades": every status, optionally narrowed to one, or only the
+// listings about to expire ("Por vencer").
 export async function listOwn(
   agencyId: string,
-  filters: { status?: PropertyStatus },
+  filters: { status?: PropertyStatus; expiring?: boolean },
   pagination: PaginationParams & { sort: PropertySort }
 ) {
-  return propertyRepository.search(
-    { agencyId, statuses: filters.status ? [filters.status] : undefined },
+  const page = await propertyRepository.search(
+    {
+      agencyId,
+      statuses: filters.status ? [filters.status] : undefined,
+      expiringWithinDays: filters.expiring ? EXPIRY_WARNING_DAYS : undefined,
+    },
     pagination
   );
+  return { ...page, items: page.items.map(toSellerView) };
 }
 
 // The audit log of a property, oldest first. Only its agency can read it.
@@ -161,29 +270,49 @@ export async function changeStatus(
   propertyId: string,
   newStatus: PropertyStatus
 ) {
+  // A listing past its date is paused first (same as the job would), so the
+  // rules below see the state it really is in: an expired listing is
+  // republished, not "paused again".
+  await getOwnedProperty(agencyId, propertyId);
+  await expirationService.expireOverdue({ agencyId });
   const property = await getOwnedProperty(agencyId, propertyId);
 
   const allowed = allowedTransitions(property);
-  // An invalid move (e.g. BORRADOR -> VENDIDA) is a bad request: 400. Only the
-  // race below, where someone else changed the status first, is a 409.
+  // A move the state machine doesn't allow (e.g. BORRADOR -> VENDIDA) is a
+  // business rule: 422. Only the race below, where someone else changed the
+  // status first, is a 409.
   if (!allowed.includes(newStatus)) {
-    throw new ValidationError(
+    throw new BusinessRuleError(
+      "INVALID_TRANSITION",
       `No se puede pasar de ${property.status.toLowerCase()} a ${newStatus.toLowerCase()}. ` +
-        `Opciones válidas: ${allowed.join(", ").toLowerCase() || "ninguna (es un estado final)"}.`
+        `Opciones válidas: ${allowed.join(", ").toLowerCase() || "ninguna (es un estado final)"}.`,
+      { from: property.status, to: newStatus, allowed }
     );
   }
 
   // Status + audit log + notification succeed or fail together.
   return withTransaction(async (tx) => {
+    // Publishing (from BORRADOR) or republishing (from PAUSADA) takes a slot:
+    // lock the agency and check the quota of its CURRENT plan.
+    let durationDays: number | null = null;
+    if (newStatus === "PUBLICADA") {
+      const { plan, active } = await planService.lockQuota(agencyId, tx);
+      planService.assertRoomForOneMore(plan, active);
+      durationDays = plan.listingDurationDays;
+    }
+
     const updated = await propertyRepository.updateStatus(
       propertyId,
       property.status,
       newStatus,
+      sideEffectsOf(newStatus, durationDays),
       tx
     );
     if (!updated) {
       throw new ConflictError(
-        "El estado de la propiedad cambió mientras tanto. Recargá e intentá de nuevo."
+        "El estado de la propiedad cambió mientras tanto. Recargá e intentá de nuevo.",
+        undefined,
+        "CONCURRENT_OPERATION"
       );
     }
 
@@ -192,6 +321,8 @@ export async function changeStatus(
         propertyId,
         previousState: property.status,
         newState: newStatus,
+        actor: "VENDEDOR",
+        reason: newStatus === "PAUSADA" ? "MANUAL" : null,
       },
       tx
     );
@@ -207,8 +338,57 @@ export async function changeStatus(
       tx
     );
 
-    return updated;
+    return toSellerView(updated);
   });
+}
+
+/**
+ * "Renovar": only a PUBLICADA listing in its last 7 days. The new date is the
+ * CURRENT date plus the plan's duration, so no day already paid for is lost.
+ */
+export async function renew(agencyId: string, propertyId: string) {
+  await getOwnedProperty(agencyId, propertyId);
+  await expirationService.expireOverdue({ agencyId });
+  const property = await getOwnedProperty(agencyId, propertyId);
+
+  if (property.status === "PAUSADA" && property.pauseReason === "VENCIMIENTO") {
+    throw new BusinessRuleError(
+      "LISTING_EXPIRED",
+      "Este aviso ya venció y se pausó: para que vuelva al listado, republicalo."
+    );
+  }
+  if (property.status !== "PUBLICADA" || !property.expiresAt) {
+    throw new BusinessRuleError(
+      "INVALID_TRANSITION",
+      `Solo se pueden renovar avisos publicados, y este está ${property.status.toLowerCase()}.`
+    );
+  }
+  if (!isRenewable(property)) {
+    const from = renewableFrom(property.expiresAt);
+    throw new BusinessRuleError(
+      "RENEWAL_OUT_OF_WINDOW",
+      `Todavía no se puede renovar: vence en ${daysUntil(property.expiresAt)} días. ` +
+        `Se puede renovar desde el ${from.toLocaleDateString("es-AR")} (los últimos 7 días).`,
+      { expiresAt: property.expiresAt, renewableFrom: from }
+    );
+  }
+
+  const found = await agencyRepository.findWithPlan(agencyId);
+  if (!found) throw new NotFoundError("No encontramos la inmobiliaria.");
+
+  const renewed = await propertyRepository.renew(
+    propertyId,
+    property.expiresAt,
+    addDays(property.expiresAt, found.plan.listingDurationDays)
+  );
+  if (!renewed) {
+    throw new ConflictError(
+      "El aviso cambió mientras tanto (ya se renovó, venció o cambió de estado). Recargá e intentá de nuevo.",
+      undefined,
+      "CONCURRENT_OPERATION"
+    );
+  }
+  return toSellerView(renewed);
 }
 
 // A draft was never public, so it can simply be deleted (its photos and audit

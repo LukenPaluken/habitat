@@ -30,8 +30,11 @@ export async function request(propertyId: string, input: RequestVisitInput) {
     throw new NotFoundError("No encontramos la propiedad.");
   }
 
-  // Paused, reserved, sold... properties can't be visited.
-  if (property.status !== "PUBLICADA") {
+  // Paused, reserved, sold... properties can't be visited. An expired listing
+  // is already paused for the public, even before the job writes it.
+  const expired =
+    property.expiresAt !== null && property.expiresAt <= new Date();
+  if (property.status !== "PUBLICADA" || expired) {
     throw new ConflictError(
       "Esta propiedad no está recibiendo solicitudes de visita."
     );

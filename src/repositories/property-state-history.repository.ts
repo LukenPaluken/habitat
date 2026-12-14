@@ -20,6 +20,14 @@ export async function create(
   return created;
 }
 
+export async function createMany(
+  values: NewPropertyStateHistory[],
+  executor: DbExecutor = db
+): Promise<void> {
+  if (values.length === 0) return;
+  await executor.insert(propertyStateHistory).values(values);
+}
+
 // Every change of a property, oldest first (the order they happened in).
 export async function listByProperty(
   propertyId: string,
