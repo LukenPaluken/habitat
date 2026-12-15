@@ -3,7 +3,7 @@ import { cn } from "@/lib/utils";
 import type { PauseReason } from "@/types/api";
 
 /** Why a listing is paused: by the seller, by expiry or by a plan change. */
-export function PauseReasonBadge({
+export function MotivoPausaBadge({
   reason,
   className,
 }: {

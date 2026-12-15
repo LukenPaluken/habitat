@@ -12,5 +12,5 @@ export * from "./property-state-history.model";
 export * from "./comment.model";
 export * from "./visit-request.model";
 export * from "./activity.model";
-export * from "./plan-change.model";
+export * from "./cambio-plan.model";
 export * from "./relations";

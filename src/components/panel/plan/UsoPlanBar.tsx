@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
  * Active listings over quota. Turns amber when full and red when above it
  * (an agency that came like that from the migration).
  */
-export function PlanUsageBar({
+export function UsoPlanBar({
   active,
   quota,
   className,

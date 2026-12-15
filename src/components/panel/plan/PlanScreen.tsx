@@ -16,11 +16,11 @@ import { cn } from "@/lib/utils";
 import type { Plan, PlanUsage } from "@/types/api";
 import { PageHeader } from "../PageHeader";
 import { usePanel } from "../PanelContext";
-import { ExpiryBadge } from "../properties/ExpiryBadge";
+import { VencimientoBadge } from "../properties/VencimientoBadge";
 import { PlanCard } from "./PlanCard";
-import { PlanChangeDialog } from "./PlanChangeDialog";
+import { CambioPlanModal } from "./CambioPlanModal";
 import { PlanHistory } from "./PlanHistory";
-import { PlanUsageBar } from "./PlanUsageBar";
+import { UsoPlanBar } from "./UsoPlanBar";
 
 function PlanSkeleton() {
   return (
@@ -56,7 +56,7 @@ function CurrentPlan({ usage }: { usage: PlanUsage }) {
         </p>
       </div>
       <div className="space-y-3">
-        <PlanUsageBar active={usage.activeCount} quota={usage.quota} />
+        <UsoPlanBar active={usage.activeCount} quota={usage.quota} />
         <p className="text-sm text-slate-600">
           {usage.published} {usage.published === 1 ? "publicado" : "publicados"}{" "}
           · {usage.reserved} {usage.reserved === 1 ? "reservado" : "reservados"}{" "}
@@ -118,7 +118,7 @@ function ExpiringSoon({ usage }: { usage: PlanUsage }) {
               <span className="min-w-0 truncate text-slate-900">
                 {listing.title}
               </span>
-              <ExpiryBadge daysToExpire={listing.daysLeft} />
+              <VencimientoBadge daysToExpire={listing.daysLeft} />
             </li>
           ))}
         </ul>
@@ -207,7 +207,7 @@ export function PlanScreen() {
         <PlanHistory key={historyKey} />
       </section>
 
-      <PlanChangeDialog
+      <CambioPlanModal
         target={target}
         onClose={() => setTarget(null)}
         onChanged={afterChange}

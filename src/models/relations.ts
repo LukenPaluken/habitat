@@ -9,7 +9,7 @@ import { comments } from "./comment.model";
 import { visitRequests } from "./visit-request.model";
 import { activities } from "./activity.model";
 import { plans } from "./plan.model";
-import { planChangePausedProperties, planChanges } from "./plan-change.model";
+import { planChangePausedProperties, planChanges } from "./cambio-plan.model";
 
 // MODEL layer: every Drizzle relation lives here (and not next to each table)
 // so the entity files never import each other in a cycle. These enable

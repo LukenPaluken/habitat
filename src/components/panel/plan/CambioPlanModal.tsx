@@ -13,7 +13,7 @@ import {
   type PlanChangePreviewResponse,
 } from "@/lib/api/plans";
 import type { Plan, PlanChangePreview } from "@/types/api";
-import { KeepListingsSelector } from "./KeepListingsSelector";
+import { SelectorAvisosConservar } from "./SelectorAvisosConservar";
 
 function PreviewSkeleton() {
   return (
@@ -148,7 +148,7 @@ function Body({
           {preview.slotsForPublished}. Te marcamos los publicados más
           recientemente.
         </p>
-        <KeepListingsSelector
+        <SelectorAvisosConservar
           reserved={preview.reserved}
           published={preview.published}
           slots={preview.slotsForPublished}
@@ -268,7 +268,7 @@ function PreviewLoader({
 }
 
 /** Choose a plan → see what it does → (choose what to keep) → confirm. */
-export function PlanChangeDialog({
+export function CambioPlanModal({
   target,
   onClose,
   onChanged,

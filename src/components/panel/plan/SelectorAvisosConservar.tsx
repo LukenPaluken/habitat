@@ -8,7 +8,7 @@ import type { ListingRef } from "@/types/api";
  * ones are listed first, checked and locked (they are never paused); no more
  * published ones than the new plan leaves room for can be checked.
  */
-export function KeepListingsSelector({
+export function SelectorAvisosConservar({
   reserved,
   published,
   slots,

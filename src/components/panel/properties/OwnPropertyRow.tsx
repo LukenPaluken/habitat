@@ -22,8 +22,8 @@ import { STATUS_LABELS, STATUS_TONES } from "@/lib/property-options";
 import { statusActionsFor, type StatusAction } from "@/lib/property-actions";
 import type { OwnProperty } from "@/types/api";
 import { usePanel } from "../PanelContext";
-import { ExpiryBadge } from "./ExpiryBadge";
-import { PauseReasonBadge } from "./PauseReasonBadge";
+import { VencimientoBadge } from "./VencimientoBadge";
+import { MotivoPausaBadge } from "./MotivoPausaBadge";
 import { StatusHistoryDialog } from "./StatusHistoryDialog";
 
 /** One of the seller's properties: its data, and only the buttons that are valid now. */
@@ -126,10 +126,10 @@ export function OwnPropertyRow({
             </h2>
             <Badge tone={STATUS_TONES[status]}>{STATUS_LABELS[status]}</Badge>
             {status === "PUBLICADA" && property.daysToExpire !== null && (
-              <ExpiryBadge daysToExpire={property.daysToExpire} />
+              <VencimientoBadge daysToExpire={property.daysToExpire} />
             )}
             {status === "PAUSADA" && property.effectivePauseReason && (
-              <PauseReasonBadge reason={property.effectivePauseReason} />
+              <MotivoPausaBadge reason={property.effectivePauseReason} />
             )}
           </div>
           <p className="text-sm text-slate-600">

@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
  * "Vence en N días" for a published listing; highlighted in its last 7 days
  * (when it can be renewed), and "Venció" once the date has passed.
  */
-export function ExpiryBadge({
+export function VencimientoBadge({
   daysToExpire,
   className,
 }: {
