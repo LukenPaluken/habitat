@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { usePropertyFilters } from "@/hooks/usePropertyFilters";
 import { useProperties } from "@/hooks/useProperties";
 import { countActiveFilters } from "@/lib/property-filters";
+import { FeaturedBlock } from "./FeaturedBlock";
 import { FiltersPanel } from "./filters/FiltersPanel";
 import { SearchBar } from "./filters/SearchBar";
 import { PropertyResults } from "./PropertyResults";
@@ -14,7 +15,8 @@ const FILTERS_ID = "property-filters";
 /** The Home screen: search, combined filters, sorting and paginated results. */
 export function PropertyListing() {
   const { filters, setFilters, clearFilters } = usePropertyFilters();
-  const { properties, meta, error, isLoading, reload } = useProperties(filters);
+  const { properties, featured, meta, error, isLoading, reload } =
+    useProperties(filters);
 
   const [filtersOpen, setFiltersOpen] = useState(false);
   // Text typed but not applied (too short, an invalid price...) never reached
@@ -74,6 +76,7 @@ export function PropertyListing() {
           sort={filters.sort}
           onSortChange={(sort) => setFilters({ sort })}
         />
+        {!error && <FeaturedBlock items={featured ?? []} />}
         <PropertyResults
           properties={properties}
           meta={meta}

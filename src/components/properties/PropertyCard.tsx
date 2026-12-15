@@ -1,4 +1,4 @@
-import { ImageOff, MapPin } from "lucide-react";
+import { ImageOff, MapPin, Sparkles } from "lucide-react";
 import Link from "next/link";
 import { Badge } from "@/components/ui/Badge";
 import { RemoteImage } from "@/components/ui/RemoteImage";
@@ -13,9 +13,15 @@ const MAX_TAGS = 3;
 export function PropertyCard({
   property,
   priority = false,
+  featured = false,
+  onOpen,
 }: {
   property: PropertySummary;
   priority?: boolean;
+  /** Shown in the featured block: gets the "Destacada" tag. */
+  featured?: boolean;
+  /** The visitor opened the property (a click, or a middle click). */
+  onOpen?: () => void;
 }) {
   const cover = coverImageOf(property.images);
   const tags = property.tags ?? [];
@@ -25,6 +31,8 @@ export function PropertyCard({
       <Link
         href={`/propiedades/${property.id}`}
         className="flex h-full flex-col"
+        onClick={onOpen}
+        onAuxClick={(event) => event.button === 1 && onOpen?.()}
       >
         <div className="relative aspect-[4/3] bg-slate-100">
           {cover ? (
@@ -44,6 +52,12 @@ export function PropertyCard({
           <Badge tone="dark" className="absolute left-3 top-3">
             {property.propertyType} · {property.operationType}
           </Badge>
+          {featured && (
+            <Badge tone="warning" className="absolute right-3 top-3 gap-1">
+              <Sparkles aria-hidden className="size-3" />
+              Destacada
+            </Badge>
+          )}
         </div>
 
         <div className="flex flex-1 flex-col gap-2 p-4">

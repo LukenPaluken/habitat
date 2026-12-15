@@ -2,6 +2,7 @@ import type {
   ApiResponse,
   Comment,
   CommentInput,
+  FeaturedPropertyItem,
   PaginatedResponse,
   PropertyDetail,
   PropertyInput,
@@ -15,7 +16,10 @@ import { del, patch, post, put } from "./client";
 
 // Properties: what the public sees and what the owner manages.
 
-export type PropertyListResponse = PaginatedResponse<PropertySummary>;
+export type PropertyListResponse = PaginatedResponse<PropertySummary> & {
+  /** The public listing only: the featured block of this search (0 to 2). */
+  featured?: FeaturedPropertyItem[];
+};
 export type PropertyDetailResponse = ApiResponse<PropertyDetail>;
 export type StatusHistoryResponse = ApiResponse<StatusChange[]>;
 

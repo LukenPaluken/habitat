@@ -1,4 +1,10 @@
-import { ExternalLink, History, ImageOff, Pencil } from "lucide-react";
+import {
+  ExternalLink,
+  History,
+  ImageOff,
+  Megaphone,
+  Pencil,
+} from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { Badge } from "@/components/ui/Badge";
@@ -13,6 +19,7 @@ import { coverImageOf } from "@/lib/property-images";
 import { STATUS_LABELS, STATUS_TONES } from "@/lib/property-options";
 import { statusActionsFor, type StatusAction } from "@/lib/property-actions";
 import type { PropertySummary } from "@/types/api";
+import { FeatureDialog } from "./FeatureDialog";
 import { StatusHistoryDialog } from "./StatusHistoryDialog";
 
 /** One of the seller's properties: its data, and only the buttons that are valid now. */
@@ -25,6 +32,7 @@ export function OwnPropertyRow({
 }) {
   const [asking, setAsking] = useState<StatusAction | null>(null);
   const [showHistory, setShowHistory] = useState(false);
+  const [showFeature, setShowFeature] = useState(false);
 
   const change = useAction((action: StatusAction) =>
     changePropertyStatus(property.id, action.target)
@@ -83,6 +91,14 @@ export function OwnPropertyRow({
             <Badge tone={STATUS_TONES[property.status]}>
               {STATUS_LABELS[property.status]}
             </Badge>
+            {property.featured && (
+              <Badge tone="warning">
+                {property.featured.status === "SUSPENDIDO"
+                  ? "Destacado en pausa"
+                  : "Destacada"}{" "}
+                · {property.featured.remainingImpressions} apariciones
+              </Badge>
+            )}
           </div>
           <p className="text-sm text-slate-600">
             {property.operationType} · {property.propertyType} ·{" "}
@@ -119,6 +135,12 @@ export function OwnPropertyRow({
             {action.label}
           </Button>
         ))}
+        {property.status === "PUBLICADA" && !property.featured && (
+          <Button size="sm" onClick={() => setShowFeature(true)}>
+            <Megaphone aria-hidden className="size-4" />
+            Destacar
+          </Button>
+        )}
         <Button size="sm" variant="ghost" onClick={() => setShowHistory(true)}>
           <History aria-hidden className="size-4" />
           Historial
@@ -149,6 +171,12 @@ export function OwnPropertyRow({
         error={refusal}
         onConfirm={() => asking && void apply(asking)}
         onCancel={closeDialog}
+      />
+      <FeatureDialog
+        property={property}
+        open={showFeature}
+        onClose={() => setShowFeature(false)}
+        onFeatured={onChanged}
       />
       <StatusHistoryDialog
         propertyId={property.id}

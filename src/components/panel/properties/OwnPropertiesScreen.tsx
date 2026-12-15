@@ -16,6 +16,7 @@ import { STATUS_LABELS } from "@/lib/property-options";
 import { cn } from "@/lib/utils";
 import type { PropertyStatus } from "@/types/api";
 import { PageHeader } from "../PageHeader";
+import { usePanel } from "../PanelContext";
 import { OwnPropertyRow } from "./OwnPropertyRow";
 
 const PAGE_SIZE = 10;
@@ -27,6 +28,14 @@ export function OwnPropertiesScreen() {
   const { data, error, isLoading, reload } = useFetch<PropertyListResponse>(
     ownPropertiesUrl(status, page, PAGE_SIZE)
   );
+  const { refreshCredits, refreshUnread } = usePanel();
+
+  // Featuring, pausing or closing a property moves credits and creates news.
+  function changed() {
+    reload();
+    refreshCredits();
+    refreshUnread();
+  }
 
   const newProperty = (
     <Link href="/panel/propiedades/nueva" className={buttonStyles()}>
@@ -89,7 +98,7 @@ export function OwnPropertiesScreen() {
               <OwnPropertyRow
                 key={property.id}
                 property={property}
-                onChanged={reload}
+                onChanged={changed}
               />
             ))}
           </ul>

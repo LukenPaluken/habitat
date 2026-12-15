@@ -1,5 +1,7 @@
 import {
+  Ban,
   CalendarCheck,
+  Megaphone,
   MessageCircleQuestion,
   Repeat,
   Star,
@@ -16,6 +18,8 @@ const ICONS: Record<ActivityType, LucideIcon> = {
   new_visit: CalendarCheck,
   property_state_change: Repeat,
   new_review: Star,
+  featured_finished: Megaphone,
+  featured_cancelled: Ban,
 };
 
 /** Where each kind of news lives: the screen where the seller can act on it. */
@@ -29,6 +33,9 @@ export function activityHref(activity: Activity, agencyId: string): string {
       return "/panel/propiedades";
     case "new_review":
       return `/inmobiliarias/${agencyId}`;
+    case "featured_finished":
+    case "featured_cancelled":
+      return "/panel/destacados";
   }
 }
 

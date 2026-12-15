@@ -17,7 +17,14 @@ export function useProperties(filters: PropertyFilters) {
     propertiesUrl(filtersToQuery(filters, { limit: PAGE_SIZE }))
   );
 
-  return { properties: data?.data, meta: data?.meta, error, isLoading, reload };
+  return {
+    properties: data?.data,
+    featured: data?.featured,
+    meta: data?.meta,
+    error,
+    isLoading,
+    reload,
+  };
 }
 
 /** The full detail of one property. */

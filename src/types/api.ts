@@ -2,7 +2,9 @@
 // and `price` is a numeric string ("120000.00"). Only `import type` from the
 // model here: nothing from Drizzle may end up in the browser bundle.
 import type {
+  CreditMovementType,
   Currency,
+  FeaturedStatus,
   OperationType,
   PropertySort,
   PropertyStatus,
@@ -10,7 +12,9 @@ import type {
 } from "@/models";
 
 export type {
+  CreditMovementType,
   Currency,
+  FeaturedStatus,
   OperationType,
   PropertySort,
   PropertyStatus,
@@ -45,10 +49,27 @@ export interface PropertyCore {
   createdAt: string;
 }
 
+/** What "Mis propiedades" says about the open featured listing of a property. */
+export interface OwnFeaturedSummary {
+  id: string;
+  status: FeaturedStatus;
+  remainingImpressions: number;
+}
+
 /** One row of `GET /api/properties`. */
 export interface PropertySummary extends PropertyCore {
   agency: { id: string; fantasyName: string; logoUrl: string | null };
   images: PropertyImage[];
+  /** Only in "Mis propiedades" (the seller's own list): `null` when it has none. */
+  featured?: OwnFeaturedSummary | null;
+}
+
+/**
+ * A property of the featured block above the results: a normal card plus the id
+ * needed to register a click. Nothing else of the listing is public.
+ */
+export interface FeaturedPropertyItem extends PropertySummary {
+  featuredId: string;
 }
 
 export interface Comment {
@@ -149,7 +170,12 @@ export type VisitStatus =
   "Pendiente" | "Confirmada" | "Realizada" | "Cancelada" | "Rechazada";
 
 export type ActivityType =
-  "new_comment" | "new_visit" | "property_state_change" | "new_review";
+  | "new_comment"
+  | "new_visit"
+  | "property_state_change"
+  | "new_review"
+  | "featured_finished"
+  | "featured_cancelled";
 
 /** `GET /api/agencies/me`: the agency as its owner sees it. */
 export interface OwnAgency extends AgencyProfile {
@@ -239,4 +265,31 @@ export interface RegisterInput {
   password: string;
   fantasyName: string;
   phone?: string;
+}
+
+// --- credits and featured listings (seller) -----------------------------------
+
+/** One line of the credits ledger. `amount` is negative for a CONSUMO. */
+export interface CreditMovement {
+  id: string;
+  type: CreditMovementType;
+  amount: number;
+  resultingBalance: number;
+  featuredId: string | null;
+  description: string;
+  createdAt: string;
+}
+
+/** One row of "Mis destacados". */
+export interface FeaturedListing {
+  id: string;
+  propertyId: string;
+  purchasedImpressions: number;
+  remainingImpressions: number;
+  chargedCredits: number;
+  clicks: number;
+  status: FeaturedStatus;
+  createdAt: string;
+  updatedAt: string;
+  property: { id: string; title: string; status: PropertyStatus };
 }

@@ -14,6 +14,7 @@ import {
   UNREAD_COUNT_URL,
   type UnreadCountResponse,
 } from "@/lib/api/activities";
+import { CREDITS_URL, type CreditBalanceResponse } from "@/lib/api/credits";
 import type { OwnAgency } from "@/types/api";
 
 const UNREAD_POLL_MS = 15_000;
@@ -26,6 +27,10 @@ interface PanelValue {
   unreadCount: number;
   /** Asks the API for the number again (after reading or on a timer). */
   refreshUnread: () => void;
+  /** Credits of the agency (`null` until the first answer): shown in the navigation. */
+  creditBalance: number | null;
+  /** Asks for the balance again: call it after anything that moves credits. */
+  refreshCredits: () => void;
   logout: () => void;
 }
 
@@ -51,6 +56,7 @@ export function PanelProvider({
 }) {
   const { data, error, reload } = useFetch<OwnAgencyResponse>(OWN_AGENCY_URL);
   const [unreadCount, setUnreadCount] = useState(0);
+  const [creditBalance, setCreditBalance] = useState<number | null>(null);
 
   const refreshUnread = useCallback(() => {
     getJson<UnreadCountResponse>(UNREAD_COUNT_URL)
@@ -64,6 +70,20 @@ export function PanelProvider({
     refreshUnread();
   }, [refreshUnread]);
   usePolling(refreshUnread, UNREAD_POLL_MS);
+
+  const refreshCredits = useCallback(() => {
+    getJson<CreditBalanceResponse>(CREDITS_URL)
+      .then(({ data: { balance } }) => setCreditBalance(balance))
+      .catch(() => {
+        // Keeps the last number; the next movement of credits asks again.
+      });
+  }, []);
+
+  useEffect(() => {
+    refreshCredits();
+  }, [refreshCredits]);
+  // A property that closes refunds credits on its own: keep the number honest.
+  usePolling(refreshCredits, UNREAD_POLL_MS);
 
   if (error) {
     return (
@@ -87,6 +107,8 @@ export function PanelProvider({
         reloadAgency: reload,
         unreadCount,
         refreshUnread,
+        creditBalance,
+        refreshCredits,
         logout,
       }}
     >

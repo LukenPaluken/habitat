@@ -20,6 +20,8 @@ function messageFor(status: number): string {
       return "No tenés permiso para hacer esto.";
     case 409:
       return "La acción no se pudo completar porque el estado cambió. Probá de nuevo.";
+    case 422:
+      return "No tenés créditos suficientes para esta operación. Cargá créditos e intentá de nuevo.";
     default:
       return "Tuvimos un problema de nuestro lado. Intentá de nuevo en unos minutos.";
   }

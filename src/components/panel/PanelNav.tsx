@@ -2,12 +2,15 @@ import { Bell } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
+import { CreditBalance } from "./CreditBalance";
 import { usePanel } from "./PanelContext";
 
 const LINKS = [
   { href: "/panel/propiedades", label: "Mis propiedades" },
   { href: "/panel/visitas", label: "Visitas" },
   { href: "/panel/consultas", label: "Consultas" },
+  { href: "/panel/destacados", label: "Destacados" },
+  { href: "/panel/creditos", label: "Créditos" },
   { href: "/panel/actividad", label: "Actividad", showsBadge: true },
   { href: "/panel/reportes", label: "Reportes" },
   { href: "/panel/inmobiliaria", label: "Mi inmobiliaria" },
@@ -53,6 +56,9 @@ export function PanelNav() {
             </li>
           );
         })}
+        <li className="ml-auto flex items-center pl-3">
+          <CreditBalance />
+        </li>
       </ul>
     </nav>
   );
