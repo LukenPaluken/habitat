@@ -91,8 +91,8 @@ export const openApiDocument = {
       "| 401 | — | Sin sesión |\n" +
       "| 403 | — | El recurso es de otra inmobiliaria |\n" +
       "| 404 | — | No existe |\n" +
+      "| 400 | INVALID_TRANSITION | La máquina de estados no permite ese paso (p. ej. BORRADOR → VENDIDA) |\n" +
       "| 409 | CONCURRENT_OPERATION | Otra operación cambió el estado mientras tanto / lock ocupado |\n" +
-      "| 422 | INVALID_TRANSITION | La máquina de estados no permite ese paso |\n" +
       "| 422 | QUOTA_EXCEEDED | Cupo de avisos activos agotado |\n" +
       "| 422 | RENEWAL_OUT_OF_WINDOW | Renovación fuera de los últimos 7 días |\n" +
       "| 422 | LISTING_EXPIRED | El aviso ya venció: hay que republicarlo |\n" +
@@ -553,13 +553,36 @@ export const openApiDocument = {
               "Nuevo estado (al publicar: `expiresAt` = ahora + duración del plan)",
             content: json(data({ $ref: "#/components/schemas/SellerListing" })),
           },
-          400: common[400],
+          400: {
+            description: "Validación fallida o transición inválida",
+            content: {
+              "application/json": {
+                schema: errorSchema("INVALID_TRANSITION", ""),
+                examples: {
+                  validacion: {
+                    value: {
+                      error:
+                        "Revisá los datos: Estado: Tiene que ser uno de: BORRADOR, PUBLICADA, RESERVADA, VENDIDA, ALQUILADA, PAUSADA, CANCELADA.",
+                      code: "VALIDATION_ERROR",
+                    },
+                  },
+                  transicion: {
+                    value: {
+                      error:
+                        "No se puede pasar de borrador a vendida. Opciones válidas: publicada.",
+                      code: "INVALID_TRANSITION",
+                    },
+                  },
+                },
+              },
+            },
+          },
           401: common[401],
           403: common[403],
           404: common[404],
           409: common[409],
           422: {
-            description: "Transición inválida o cupo agotado",
+            description: "Cupo agotado",
             content: {
               "application/json": {
                 schema: errorSchema("QUOTA_EXCEEDED", ""),
@@ -570,13 +593,6 @@ export const openApiDocument = {
                         "Tu plan Básico permite 5 avisos activos y ya tenés 5. Pausá o cerrá alguno, o pasate a un plan con más cupo.",
                       code: "QUOTA_EXCEEDED",
                       details: { planCode: "BASICO", quota: 5, active: 5 },
-                    },
-                  },
-                  transicion: {
-                    value: {
-                      error:
-                        "No se puede pasar de borrador a vendida. Opciones válidas: publicada.",
-                      code: "INVALID_TRANSITION",
                     },
                   },
                 },

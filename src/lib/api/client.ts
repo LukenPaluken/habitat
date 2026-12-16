@@ -135,7 +135,13 @@ export const del = (url: string) => request<unknown>(url, { method: "DELETE" });
  * reload what it shows instead of keeping the old state.
  */
 export function isStaleStateError(error: ApiError): boolean {
-  return error.status === 409 || error.status === 422 || error.status === 404;
+  return (
+    error.status === 409 ||
+    error.status === 422 ||
+    error.status === 404 ||
+    // A move that is no longer valid: the status changed since the screen loaded.
+    error.code === "INVALID_TRANSITION"
+  );
 }
 
 /** `error.message`, or `text` for a 409 (a state conflict) the API didn't explain. */

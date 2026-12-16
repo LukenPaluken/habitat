@@ -90,9 +90,12 @@ export function errorResponse(error: unknown): NextResponse {
     );
   }
   if (error instanceof BusinessRuleError) {
+    // An invalid state-machine move keeps the 400 the TPO always answered
+    // (e.g. BORRADOR -> VENDIDA); the code tells it apart from a malformed body.
+    const status = error.code === "INVALID_TRANSITION" ? 400 : 422;
     return NextResponse.json(
       { error: error.message, code: error.code, details: error.details },
-      { status: 422 }
+      { status }
     );
   }
   if (error instanceof UnauthorizedError) {

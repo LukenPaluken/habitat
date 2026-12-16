@@ -54,7 +54,7 @@ describe("changing the status of a property", () => {
     expect(after.status).toBe("BORRADOR");
   });
 
-  it("answers an invalid move with a 422 INVALID_TRANSITION", async () => {
+  it("answers an invalid move with a 400 INVALID_TRANSITION", async () => {
     const { agency } = await createSeller();
     const property = await createProperty(agency.id);
 
@@ -63,7 +63,7 @@ describe("changing the status of a property", () => {
       BusinessRuleError
     );
 
-    expect(errorResponse(error).status).toBe(422);
+    expect(errorResponse(error).status).toBe(400);
     expect(error.code).toBe("INVALID_TRANSITION");
   });
 

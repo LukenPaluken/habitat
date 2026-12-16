@@ -1,29 +1,18 @@
-import {
-  ExternalLink,
-  History,
-  ImageOff,
-  Pencil,
-  RefreshCw,
-} from "lucide-react";
+import { ExternalLink, History, Pencil, RefreshCw } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
-import { Badge } from "@/components/ui/Badge";
 import { Button, buttonStyles } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
-import { RemoteImage } from "@/components/ui/RemoteImage";
 import { useToast } from "@/components/ui/Toast";
 import { useAction } from "@/hooks/useAction";
 import { isStaleStateError, type ApiError } from "@/lib/api/client";
 import { changePropertyStatus, renewProperty } from "@/lib/api/properties";
-import { formatDateTime, formatPrice } from "@/lib/format";
+import { formatDateTime } from "@/lib/format";
 import { isEditable } from "@/lib/property-lifecycle";
-import { coverImageOf } from "@/lib/property-images";
-import { STATUS_LABELS, STATUS_TONES } from "@/lib/property-options";
 import { statusActionsFor, type StatusAction } from "@/lib/property-actions";
 import type { OwnProperty } from "@/types/api";
 import { usePanel } from "../PanelContext";
-import { VencimientoBadge } from "./VencimientoBadge";
-import { MotivoPausaBadge } from "./MotivoPausaBadge";
+import { OwnPropertySummary } from "./OwnPropertySummary";
 import { StatusHistoryDialog } from "./StatusHistoryDialog";
 
 /** One of the seller's properties: its data, and only the buttons that are valid now. */
@@ -59,7 +48,6 @@ export function OwnPropertyRow({
   // An expired listing the job hasn't paused yet is already paused for
   // everybody else: it is shown, and handled, as such.
   const status = property.effectiveStatus;
-  const cover = coverImageOf(property.images);
   const actions = statusActionsFor({
     status,
     operationType: property.operationType,
@@ -103,54 +91,7 @@ export function OwnPropertyRow({
 
   return (
     <li className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
-      <div className="flex gap-3">
-        <div className="relative size-20 shrink-0 overflow-hidden rounded-lg bg-slate-100 sm:size-24">
-          {cover ? (
-            <RemoteImage
-              src={cover.imageUrl}
-              alt=""
-              sizes="96px"
-              className="object-cover"
-            />
-          ) : (
-            <ImageOff
-              aria-hidden
-              className="absolute inset-0 m-auto size-6 text-slate-400"
-            />
-          )}
-        </div>
-        <div className="min-w-0 flex-1 space-y-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 className="min-w-0 break-words font-semibold text-slate-900">
-              {property.title}
-            </h2>
-            <Badge tone={STATUS_TONES[status]}>{STATUS_LABELS[status]}</Badge>
-            {status === "PUBLICADA" && property.daysToExpire !== null && (
-              <VencimientoBadge daysToExpire={property.daysToExpire} />
-            )}
-            {status === "PAUSADA" && property.effectivePauseReason && (
-              <MotivoPausaBadge reason={property.effectivePauseReason} />
-            )}
-          </div>
-          <p className="text-sm text-slate-600">
-            {property.operationType} · {property.propertyType} ·{" "}
-            {property.neighborhood}
-          </p>
-          <p className="font-medium text-slate-900">
-            {formatPrice(
-              property.price,
-              property.currency,
-              property.operationType
-            )}
-          </p>
-          {property.pendingExpiry && (
-            <p className="text-xs text-slate-500">
-              Venció el {formatDateTime(property.expiresAt!)} y ya no se ve en
-              el listado. El sistema la pausa en el próximo ciclo.
-            </p>
-          )}
-        </div>
-      </div>
+      <OwnPropertySummary property={property} />
 
       <div className="flex flex-wrap gap-2">
         {isEditable(status) && (

@@ -55,7 +55,7 @@ Content-Type: {{json}}
 
 { "status": "PUBLICADA" }
 
-### Transición inválida (BORRADOR -> VENDIDA)  ->  422 INVALID_TRANSITION
+### Transición inválida (BORRADOR -> VENDIDA)  ->  400 INVALID_TRANSITION
 PATCH {{baseUrl}}/api/properties/{{costaDrafts.response.body.data[0].id}}/status
 Content-Type: {{json}}
 
@@ -77,7 +77,7 @@ POST {{baseUrl}}/api/properties/{{costaExpiring.response.body.data[0].id}}/renew
 ### ... y renovarlo otra vez: ahora le quedan más de 7 días  ->  422 RENEWAL_OUT_OF_WINDOW
 POST {{baseUrl}}/api/properties/{{costaExpiring.response.body.data[0].id}}/renewal
 
-### Renovar un borrador  ->  422 INVALID_TRANSITION
+### Renovar un borrador  ->  400 INVALID_TRANSITION
 POST {{baseUrl}}/api/properties/{{costaDrafts.response.body.data[0].id}}/renewal
 
 ### Renovar algo que no existe  ->  404
@@ -253,3 +253,6 @@ x-cron-secret: {{cronSecret}}
 
 ### OpenAPI (Swagger UI en {{baseUrl}}/api/docs)
 GET {{baseUrl}}/api/openapi.json
+
+### Swagger UI (la misma especificación, para leerla en el navegador)
+GET {{baseUrl}}/api/docs
