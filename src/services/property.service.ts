@@ -279,8 +279,8 @@ export async function changeStatus(
 
   const allowed = allowedTransitions(property);
   // A move the state machine doesn't allow (e.g. BORRADOR -> VENDIDA) is a
-  // business rule: 422. Only the race below, where someone else changed the
-  // status first, is a 409.
+  // 400 INVALID_TRANSITION. Only the race below, where someone else changed
+  // the status first, is a 409.
   if (!allowed.includes(newStatus)) {
     throw new BusinessRuleError(
       "INVALID_TRANSITION",

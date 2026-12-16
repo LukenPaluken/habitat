@@ -494,6 +494,32 @@ export const openApiDocument = {
         },
       },
     },
+    "/api/agencies/me/plan-changes/{id}": {
+      get: {
+        tags: ["Mi plan (vendedor)"],
+        summary: "Un cambio de plan del historial (el `Location` del 201)",
+        security: [{ session: [] }],
+        parameters: [idParam],
+        responses: {
+          200: {
+            description: "El cambio, con los avisos que pausó",
+            content: json(data({ $ref: "#/components/schemas/PlanChange" })),
+          },
+          400: common[400],
+          401: common[401],
+          403: errorResponse(
+            "Sin permisos (es de otra inmobiliaria)",
+            "FORBIDDEN",
+            "Ese cambio de plan es de otra inmobiliaria."
+          ),
+          404: errorResponse(
+            "Recurso inexistente",
+            "NOT_FOUND",
+            "No encontramos ese cambio de plan."
+          ),
+        },
+      },
+    },
     "/api/agencies/me/properties": {
       get: {
         tags: ["Avisos (vendedor)"],

@@ -162,6 +162,7 @@ service function: the query itself is already built once in
 | `GET /api/agencies/me/plan-changes/preview?plan=`              | What a change would do (direction, blockers, what would be paused). Writes nothing                 |
 | `POST /api/agencies/me/plan-changes`                           | Change plan `{ plan, keepPropertyIds? }` → `201`; atomic                                           |
 | `GET /api/agencies/me/plan-changes`                            | Plan change history, with the listings each one paused                                             |
+| `GET /api/agencies/me/plan-changes/:id`                        | One change of the history (the `Location` of the `201`)                                            |
 | `GET /api/agencies/me/properties?expiring=true`                | "Por vencer": published listings expiring in 7 days                                                |
 | `POST /api/properties/:id/renewal`                             | Renew: only in the last 7 days; new expiry = current expiry + plan duration                        |
 | `POST /api/jobs/listing-expiration` _(header `x-cron-secret`)_ | Run one cycle of the expiry job on demand (idempotent)                                             |

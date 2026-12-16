@@ -1,6 +1,6 @@
 import type { OperationType, PropertyStatus } from "@/models";
 
-// The property lifecycle, in ONE place. The service enforces it (409 on an
+// The property lifecycle, in ONE place. The service enforces it (400 on an
 // invalid move) and the seller's screen reads it to offer only valid buttons,
 // so the two can never disagree. Pure data: safe to import from the browser.
 

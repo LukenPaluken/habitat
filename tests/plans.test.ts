@@ -312,6 +312,25 @@ describe("expiry", () => {
   });
 });
 
+describe('the "Por vencer" filter', () => {
+  it("shows only live listings expiring within 7 days, not the ones already expired", async () => {
+    const { agency } = await sellerOn("ESTANDAR");
+    const soon = await publish(agency.id);
+    const later = await publish(agency.id);
+    const expired = await publish(agency.id);
+    await setExpiry(soon.id, inDays(3));
+    await setExpiry(later.id, inDays(20));
+    await setExpiry(expired.id, inDays(-1));
+
+    const page = await propertyService.listOwn(
+      agency.id,
+      { expiring: true },
+      { page: 1, limit: 10, sort: "date_desc" }
+    );
+    expect(page.items.map((p) => p.id)).toEqual([soon.id]);
+  });
+});
+
 describe("renewal", () => {
   it("is refused (422 RENEWAL_OUT_OF_WINDOW) with more than 7 days left", async () => {
     const { agency } = await sellerOn("BASICO");
@@ -591,5 +610,25 @@ describe("plan changes", () => {
     expect(history.total).toBe(2);
     expect(history.items[0].newPlan.code).toBe("PREMIUM");
     expect(history.items[1].previousPlan.code).toBe("BASICO");
+  });
+
+  it("reads one change of the history: 404 if it doesn't exist, 403 if it is another agency's", async () => {
+    const { agency } = await sellerOn("BASICO");
+    const { planChange } = await planService.changePlan(agency.id, {
+      plan: "ESTANDAR",
+    });
+
+    const one = await planService.getChange(agency.id, planChange.id);
+    expect(one.newPlan.code).toBe("ESTANDAR");
+
+    const other = await createSeller();
+    await expectError(
+      planService.getChange(other.agency.id, planChange.id),
+      ForbiddenError
+    );
+    await expectError(
+      planService.getChange(agency.id, "00000000-0000-4000-8000-000000000000"),
+      NotFoundError
+    );
   });
 });

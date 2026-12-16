@@ -191,7 +191,14 @@ Content-Type: {{json}}
 { "email": "diego@nordeltahomes.com", "password": "habitat123" }
 
 ### Historial: PREMIUM -> ESTÁNDAR (pausó 3) y BÁSICO -> PREMIUM  ->  200
+# @name diegoHistory
 GET {{baseUrl}}/api/agencies/me/plan-changes
+
+### Un cambio del historial (la URL del Location de un 201)  ->  200
+GET {{baseUrl}}/api/agencies/me/plan-changes/{{diegoHistory.response.body.data[0].id}}
+
+### Un cambio que no existe  ->  404
+GET {{baseUrl}}/api/agencies/me/plan-changes/00000000-0000-4000-8000-000000000000
 
 ### Bajar otra vez antes de 30 días  ->  422 DOWNGRADE_TOO_SOON (dice desde cuándo)
 POST {{baseUrl}}/api/agencies/me/plan-changes

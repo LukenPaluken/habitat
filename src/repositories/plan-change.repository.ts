@@ -61,6 +61,23 @@ export async function findLastDowngradeSince(
   return row?.change;
 }
 
+// What a plan change is read with: both plans and the listings it paused.
+const withDetails = {
+  previousPlan: { columns: { code: true, name: true } },
+  newPlan: { columns: { code: true, name: true } },
+  pausedProperties: {
+    with: { property: { columns: { id: true, title: true } } },
+  },
+} as const;
+
+/** One plan change with its details, whatever agency it belongs to. */
+export async function findById(id: string, executor: DbExecutor = db) {
+  return executor.query.planChanges.findFirst({
+    where: eq(planChanges.id, id),
+    with: withDetails,
+  });
+}
+
 /** Newest first, each one with the listings it paused (id + title). */
 export async function listByAgency(
   agencyId: string,
@@ -75,13 +92,7 @@ export async function listByAgency(
       orderBy: [desc(planChanges.createdAt), desc(planChanges.id)],
       limit: pagination.limit,
       offset: offsetOf(pagination),
-      with: {
-        previousPlan: { columns: { code: true, name: true } },
-        newPlan: { columns: { code: true, name: true } },
-        pausedProperties: {
-          with: { property: { columns: { id: true, title: true } } },
-        },
-      },
+      with: withDetails,
     }),
     executor.select({ total: count() }).from(planChanges).where(where),
   ]);

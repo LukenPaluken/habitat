@@ -86,8 +86,9 @@ function buildWhere(filters: PropertyFilters): SQL | undefined {
   if (filters.visibleOnly) conditions.push(isLive);
   if (filters.expiringWithinDays !== undefined)
     conditions.push(
+      // Still live: one already past its date is expired, not "about to".
       and(
-        eq(properties.status, "PUBLICADA"),
+        isLive,
         sql`${properties.expiresAt} <= now() + make_interval(days => ${filters.expiringWithinDays})`
       )
     );

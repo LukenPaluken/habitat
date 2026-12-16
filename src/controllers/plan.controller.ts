@@ -5,7 +5,15 @@ import {
   previewPlanQuerySchema,
 } from "@/lib/validations/plan";
 import * as planService from "@/services/plan.service";
-import { created, handler, ok, paginated, queryOf, readJson } from "./http";
+import {
+  created,
+  handler,
+  ok,
+  paginated,
+  queryOf,
+  readJson,
+  uuidParam,
+} from "./http";
 
 // CONTROLLER layer: HTTP for plans and plan changes.
 
@@ -36,6 +44,14 @@ export const change = handler(async (request) => {
     result,
     `/api/agencies/me/plan-changes/${result.planChange.id}`
   );
+});
+
+// GET /api/agencies/me/plan-changes/:id  (one change of the history)
+export const detail = handler<{ id: string }>(async (_request, { params }) => {
+  const id = uuidParam((await params).id);
+  const { agency } = await requireAgency();
+
+  return ok(await planService.getChange(agency.id, id));
 });
 
 // GET /api/agencies/me/plan-changes  (history, newest first)

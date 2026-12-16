@@ -394,23 +394,37 @@ export async function changePlan(agencyId: string, input: ChangePlanInput) {
   return { ...result, usage: await getUsage(agencyId) };
 }
 
+type PlanChangeWithDetails = NonNullable<
+  Awaited<ReturnType<typeof planChangeRepository.findById>>
+>;
+
+// An item of the history ("CambioPlan"): both plans and the listings it paused.
+const toChangeDto = (change: PlanChangeWithDetails) => ({
+  id: change.id,
+  previousPlan: change.previousPlan,
+  newPlan: change.newPlan,
+  pausedCount: change.pausedCount,
+  pausedProperties: change.pausedProperties.map(({ property }) => ({
+    id: property.id,
+    title: property.title,
+  })),
+  createdAt: change.createdAt,
+});
+
 export async function listChanges(
   agencyId: string,
   pagination: PaginationParams
 ) {
   const page = await planChangeRepository.listByAgency(agencyId, pagination);
-  return {
-    ...page,
-    items: page.items.map((change) => ({
-      id: change.id,
-      previousPlan: change.previousPlan,
-      newPlan: change.newPlan,
-      pausedCount: change.pausedCount,
-      pausedProperties: change.pausedProperties.map(({ property }) => ({
-        id: property.id,
-        title: property.title,
-      })),
-      createdAt: change.createdAt,
-    })),
-  };
+  return { ...page, items: page.items.map(toChangeDto) };
+}
+
+/** One plan change of the agency (the `Location` of a new change). */
+export async function getChange(agencyId: string, changeId: string) {
+  const change = await planChangeRepository.findById(changeId);
+  if (!change) throw new NotFoundError("No encontramos ese cambio de plan.");
+  if (change.agencyId !== agencyId) {
+    throw new ForbiddenError("Ese cambio de plan es de otra inmobiliaria.");
+  }
+  return toChangeDto(change);
 }
