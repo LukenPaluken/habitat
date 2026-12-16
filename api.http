@@ -330,3 +330,66 @@ DELETE {{baseUrl}}/api/agencies/me
 # SDK (the photo picker in "Mis propiedades" talks to it), and the rest of
 # `/api/auth/*` is Better Auth's own.
 ###############################################################################
+
+###############################################################################
+# Credits and featured listings
+# Needs `bun run db:seed:featured`. Log in with the demo seller first; the
+# validation and permission cases are in request.http.
+###############################################################################
+
+### Log in as the demo seller with credits (every demo seller uses habitat123)
+# @name loginDemo
+POST {{baseUrl}}/api/auth/sign-in/email
+Content-Type: {{json}}
+
+{
+  "email": "principal@habitatdemo.com",
+  "password": "habitat123"
+}
+
+### My credit balance  ->  200 { data: { balance } }
+GET {{baseUrl}}/api/agencies/me/credits
+
+### My credit movements (newest first)  ->  200 paginated, meta.balance = the balance
+GET {{baseUrl}}/api/agencies/me/credits/movements?page=1&limit=10
+
+### Only one type of movement: CARGA | CONSUMO | REINTEGRO
+GET {{baseUrl}}/api/agencies/me/credits/movements?type=CONSUMO
+
+### Top up a pack of credits: 20 | 50 | 100  ->  201 { balance, movement }
+POST {{baseUrl}}/api/agencies/me/credits/top-ups
+Content-Type: {{json}}
+
+{ "credits": 50 }
+
+### A published property without a featured listing (to feature)
+# @name toFeature
+GET {{baseUrl}}/api/properties?q=listo para destacar en Palermo&limit=1
+
+### Feature it: 100 | 250 | 500 impressions (10 | 25 | 50 credits)
+# ->  201; 422 not enough credits; 409 already featured or not PUBLICADA; 403 not yours
+# @name feature
+POST {{baseUrl}}/api/properties/{{toFeature.response.body.$.data[0].id}}/featured
+Content-Type: {{json}}
+
+{ "impressions": 100 }
+
+### My featured listings (?status=ACTIVO|SUSPENDIDO|FINALIZADO|CANCELADO)
+GET {{baseUrl}}/api/agencies/me/featured?page=1&limit=10
+
+### "Mis propiedades" now say whether each one has an open featured listing
+GET {{baseUrl}}/api/agencies/me/properties?status=PUBLICADA&limit=5
+
+### The public listing now brings the featured block of the search  ->  { data, meta, featured }
+# Each property shown in `featured` consumes ONE impression.
+GET {{baseUrl}}/api/properties?operation=Alquiler&type=Departamento&neighborhood=Palermo
+
+### A visitor opened a featured property  ->  204 (public)
+POST {{baseUrl}}/api/featured/{{feature.response.body.$.data.id}}/clicks
+
+### Cancel a featured listing  ->  200 with refundedCredits (1 credit per 10 unused impressions)
+# 400 if it is already FINALIZADO or CANCELADO; the other states are set by the system.
+PATCH {{baseUrl}}/api/featured/{{feature.response.body.$.data.id}}/status
+Content-Type: {{json}}
+
+{ "status": "CANCELADO" }

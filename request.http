@@ -1,0 +1,219 @@
+# Habitat — créditos y destacados: los pedidos de la demo, listos para correr.
+#
+# Para qué sirve: mostrar lo que NO se ve en pantalla (validaciones, permisos y
+# estados inválidos del servidor). Funciona con la extensión "REST Client" de
+# VS Code (o el cliente HTTP de JetBrains).
+#
+# Antes de empezar:   bun run db:seed:featured   y   bun run start
+# Los pedidos están en orden: corrélos de arriba hacia abajo. Cada "login" cambia
+# la cuenta con la que viajan los pedidos que siguen (la cookie de sesión).
+#
+# Los PEDIDOS SIMULTÁNEOS no se pueden mostrar desde un archivo .http (corre un
+# pedido por vez). Para eso:   bun run demo:race   (ver al final).
+
+@baseUrl = http://localhost:3000
+@json = application/json
+@password = habitat123
+
+###############################################################################
+# 1. Sin sesión
+###############################################################################
+
+### Destacar sin estar logueado  ->  401
+# (cualquier id sirve: primero se pide la sesión)
+POST {{baseUrl}}/api/properties/00000000-0000-4000-8000-000000000000/featured
+Content-Type: {{json}}
+
+{ "impressions": 100 }
+
+### Ver el saldo sin estar logueado  ->  401
+GET {{baseUrl}}/api/agencies/me/credits
+
+###############################################################################
+# 2. Cuenta principal (130 créditos): validaciones
+###############################################################################
+
+### Log in: principal
+# @name loginMain
+POST {{baseUrl}}/api/auth/sign-in/email
+Content-Type: {{json}}
+
+{ "email": "principal@habitatdemo.com", "password": "{{password}}" }
+
+### Saldo  ->  200 { data: { balance: 130 } }  (si no corriste nada antes)
+GET {{baseUrl}}/api/agencies/me/credits
+
+### Un pack que no existe (30)  ->  400
+POST {{baseUrl}}/api/agencies/me/credits/top-ups
+Content-Type: {{json}}
+
+{ "credits": 30 }
+
+### El cliente manda el monto como texto  ->  400
+POST {{baseUrl}}/api/agencies/me/credits/top-ups
+Content-Type: {{json}}
+
+{ "credits": "50" }
+
+### Movimientos: filtro por tipo  ->  200 (solo REINTEGRO)
+GET {{baseUrl}}/api/agencies/me/credits/movements?type=REINTEGRO&limit=5
+
+### Movimientos: tipo inválido  ->  400
+GET {{baseUrl}}/api/agencies/me/credits/movements?type=REGALO
+
+### Una propiedad publicada y SIN destacado (para las pruebas que siguen)
+# @name toFeature
+GET {{baseUrl}}/api/properties?q=listo para destacar en Palermo&limit=1
+
+### Destacar con una cantidad que no es un pack (120)  ->  400
+POST {{baseUrl}}/api/properties/{{toFeature.response.body.$.data[0].id}}/featured
+Content-Type: {{json}}
+
+{ "impressions": 120 }
+
+### Destacar sin mandar la cantidad  ->  400
+POST {{baseUrl}}/api/properties/{{toFeature.response.body.$.data[0].id}}/featured
+Content-Type: {{json}}
+
+{}
+
+### Destacar una propiedad que no existe  ->  404
+POST {{baseUrl}}/api/properties/00000000-0000-4000-8000-000000000000/featured
+Content-Type: {{json}}
+
+{ "impressions": 100 }
+
+### Destacar un BORRADOR (no está publicada)  ->  409
+# @name draft
+GET {{baseUrl}}/api/agencies/me/properties?status=BORRADOR&limit=1
+
+###
+POST {{baseUrl}}/api/properties/{{draft.response.body.$.data[0].id}}/featured
+Content-Type: {{json}}
+
+{ "impressions": 100 }
+
+### Destacar una propiedad PAUSADA  ->  409
+# @name paused
+GET {{baseUrl}}/api/agencies/me/properties?status=PAUSADA&limit=1
+
+###
+POST {{baseUrl}}/api/properties/{{paused.response.body.$.data[0].id}}/featured
+Content-Type: {{json}}
+
+{ "impressions": 100 }
+
+### Destacar una propiedad que YA tiene un destacado activo  ->  409
+# @name alreadyFeatured
+GET {{baseUrl}}/api/properties?q=premium con terraza en Palermo&limit=1
+
+###
+POST {{baseUrl}}/api/properties/{{alreadyFeatured.response.body.$.data[0].id}}/featured
+Content-Type: {{json}}
+
+{ "impressions": 100 }
+
+###############################################################################
+# 3. Estados inválidos de un destacado
+###############################################################################
+
+### Un destacado ya CANCELADO
+# @name cancelled
+GET {{baseUrl}}/api/agencies/me/featured?status=CANCELADO&limit=1
+
+### Cancelarlo otra vez  ->  400 (CANCELADO es un estado final; no se reintegra de nuevo)
+PATCH {{baseUrl}}/api/featured/{{cancelled.response.body.$.data[0].id}}/status
+Content-Type: {{json}}
+
+{ "status": "CANCELADO" }
+
+### Un destacado ACTIVO
+# @name active
+GET {{baseUrl}}/api/agencies/me/featured?status=ACTIVO&limit=1
+
+### El vendedor intenta FINALIZARLO a mano  ->  400 (solo lo hace el sistema)
+PATCH {{baseUrl}}/api/featured/{{active.response.body.$.data[0].id}}/status
+Content-Type: {{json}}
+
+{ "status": "FINALIZADO" }
+
+### El vendedor intenta SUSPENDERLO a mano  ->  400
+PATCH {{baseUrl}}/api/featured/{{active.response.body.$.data[0].id}}/status
+Content-Type: {{json}}
+
+{ "status": "SUSPENDIDO" }
+
+### Un destacado que no existe  ->  404
+PATCH {{baseUrl}}/api/featured/00000000-0000-4000-8000-000000000000/status
+Content-Type: {{json}}
+
+{ "status": "CANCELADO" }
+
+###############################################################################
+# 4. Permisos: otra inmobiliaria
+###############################################################################
+
+### Log in: la inmobiliaria SIN saldo (5 créditos)
+# @name loginPoor
+POST {{baseUrl}}/api/auth/sign-in/email
+Content-Type: {{json}}
+
+{ "email": "sin.saldo@habitatdemo.com", "password": "{{password}}" }
+
+### Destacar una propiedad de OTRA inmobiliaria  ->  403
+POST {{baseUrl}}/api/properties/{{toFeature.response.body.$.data[0].id}}/featured
+Content-Type: {{json}}
+
+{ "impressions": 100 }
+
+### Cancelar el destacado de OTRA inmobiliaria  ->  403
+PATCH {{baseUrl}}/api/featured/{{active.response.body.$.data[0].id}}/status
+Content-Type: {{json}}
+
+{ "status": "CANCELADO" }
+
+###############################################################################
+# 5. Saldo insuficiente
+###############################################################################
+
+### Una propiedad propia, publicada y sin destacado
+# @name poorProperty
+GET {{baseUrl}}/api/agencies/me/properties?status=PUBLICADA&limit=1
+
+### Saldo: 5  ->  el pack más barato (100 apariciones) cuesta 10  ->  422
+# El body trae details.required; NO se creó el destacado ni se cobró nada.
+POST {{baseUrl}}/api/properties/{{poorProperty.response.body.$.data[0].id}}/featured
+Content-Type: {{json}}
+
+{ "impressions": 100 }
+
+### Comprobación: el saldo sigue siendo 5
+GET {{baseUrl}}/api/agencies/me/credits
+
+###############################################################################
+# 6. Público: el bloque de destacadas y los clics
+###############################################################################
+
+### El bloque trae solo lo necesario (mirá que no hay créditos, apariciones ni clics)
+# Prioridad: se muestran los 2 con más apariciones pendientes; el precio no lo saca.
+GET {{baseUrl}}/api/properties?operation=Alquiler&type=Departamento&neighborhood=Palermo&currency=USD&maxPrice=1000
+
+### Un clic en un destacado que no existe  ->  404
+POST {{baseUrl}}/api/featured/00000000-0000-4000-8000-000000000000/clicks
+
+### Un clic con un id que no es un UUID  ->  400
+POST {{baseUrl}}/api/featured/no-soy-un-uuid/clicks
+
+###############################################################################
+# 7. Pedidos simultáneos  ->  se muestran con el script (un .http corre de a uno)
+###############################################################################
+#
+#   bun run demo:race
+#
+# Dispara con Promise.all, contra el servidor real:
+#   a) dos destacados al mismo tiempo con saldo para UNO solo  ->  201 y 422
+#   b) tres destacados de la MISMA propiedad al mismo tiempo   ->  201, 409 y 409
+#   c) 20 búsquedas al mismo tiempo sobre un destacado con 1 aparición  ->  se
+#      muestra exactamente 1 vez, finaliza y avisa una sola vez
+#
+# Después de cada ensayo:   bun run db:seed:featured   (restaura los datos).

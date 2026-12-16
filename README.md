@@ -292,6 +292,19 @@ any request top to bottom: the ids each one needs are taken from the answers of 
 
 ---
 
+## Credits and featured listings
+
+A seller buys **credits** and spends them to **feature** a published property: it shows up above the
+results of a search, and every appearance consumes 1 of the purchased appearances (1 credit per 10).
+
+- Credits: `GET /api/agencies/me/credits` (balance) · `.../credits/movements` (ledger) · `POST .../credits/top-ups` (packs of 20, 50 or 100).
+- Featuring: `POST /api/properties/:id/featured` (100, 250 or 500 impressions) · `GET /api/agencies/me/featured` · `PATCH /api/featured/:id/status` (cancel, with refund).
+- Public: `GET /api/properties` also returns `featured` (the block of that search) · `POST /api/featured/:id/clicks`.
+- Screens: `/panel/creditos`, `/panel/destacados`, the "Destacar" button in _Mis propiedades_ and the block at the top of `/`.
+- Rules that hold even with simultaneous requests: the balance is never negative and always equals the sum of its movements; a property has at most one open featured listing; an impression is consumed exactly once.
+- API docs: `/api/docs` (Swagger UI) and `/api/openapi.json` · requests ready to run: `request.http` and `api.http`.
+- Demo: `bun run db:seed:featured` (idempotent), then follow [`DEMO.md`](DEMO.md). `bun run demo:race` fires the simultaneous requests.
+
 ## License
 
 This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
