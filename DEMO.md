@@ -1,165 +1,188 @@
 # Demo · Planes y vencimiento de avisos (30 min)
 
-Guion para mostrar, en vivo y en orden, todo lo que pide el ejercicio. Cada parte dice **quién** entra, **qué** se
-hace y **qué** se tiene que ver. Las validaciones del servidor que no se pueden provocar desde la interfaz (porque la
-interfaz no deja) se muestran con [`request.http`](request.http).
+Guion de la demo, en el orden en que se muestra. Cada parte tiene:
 
-## Antes de empezar (no cuenta en los 30 min)
+- **Qué muestra:** la regla de la consigna que se prueba.
+- **Cómo:** qué cuenta usar y qué tocar.
+- **Checklist:** lo que se tiene que ver en pantalla.
+
+Lo que la interfaz no deja hacer (validaciones del servidor, permisos, pedidos simultáneos) se muestra con
+[`request.http`](request.http) o con un script.
+
+## 0. Antes de empezar (no cuenta en los 30 min)
 
 ```bash
-bun run db:migrate     # si la base no tiene la migración 0004
-bun run db:seed        # idempotente: borra y recrea SOLO las cuentas demo, con fechas relativas a hoy
-bun run dev
+& "C:\Users\Juana\AppData\Local\habitat-dev-db\start-db.ps1"   # 1. prender la base
+bun run db:seed                                                 # 2. datos de la demo, con fechas relativas a hoy
+bun run dev                                                     # 3. la app (dejar esta terminal abierta)
 ```
 
-- Correr el seed **justo antes** de la demo: deja avisos vencidos que el proceso todavía no pausó, y el proceso
-  corre solo cada 10 minutos (`EXPIRATION_JOB_INTERVAL_MS`). La parte 3 conviene hacerla en los primeros 10 minutos
-  después de levantar el servidor; si no, volver a correr el seed (tarda segundos).
-- Tener abiertos: el navegador en <http://localhost:3000>, `request.http` en VS Code (extensión REST Client) y una
-  terminal en la carpeta del proyecto.
-- Contraseña de todas las cuentas: **`habitat123`**.
+- [ ] `http://localhost:3000/api/health` responde `ok`.
+- [ ] Están abiertos el navegador, `request.http` (extensión REST Client) y una terminal en la carpeta del proyecto.
+- [ ] El seed se corrió **justo antes**. El proceso automático corre cada 10 minutos y pausa solo los avisos
+      vencidos, así que la parte 3 tiene que pasar antes de eso. Para que no se adelante, se puede poner
+      `EXPIRATION_JOB_INTERVAL_MS="2400000"` (40 min) en `.env`.
 
-| Cuenta                         | Inmobiliaria          | Caso que muestra                                                                  |
-| ------------------------------ | --------------------- | --------------------------------------------------------------------------------- |
-| `lucia@inmobiliariadelsol.com` | Inmobiliaria del Sol  | ESTÁNDAR 13/20: vencidos, por vencer, pausadas por los 3 motivos… y la **baja**   |
-| `martin@costapropiedades.com`  | Costa Propiedades     | BÁSICO con el **cupo completo** (5/5); un aviso vence en 4 días; **sube** de plan |
-| `valentina@urbanonorte.com`    | Urbano Norte          | ESTÁNDAR 19/20 con **un solo lugar** y dos borradores: publicaciones simultáneas  |
-| `federico@altosdelrio.com`     | Altos del Río         | PREMIUM **por encima del cupo** (53/50), como la deja la migración                |
-| `sofia@patiosur.com`           | Patio Sur Propiedades | ESTÁNDAR con **6 reservadas** (> 5 de BÁSICO): la baja se rechaza                 |
-| `diego@nordeltahomes.com`      | Nordelta Homes        | **Bajó hace 12 días** (pausó 3): otra baja se rechaza hasta cumplir 30 días       |
+Todas las cuentas usan la contraseña **`habitat123`**.
 
-El listado público tiene más de 100 avisos visibles (9+ páginas de 12) y cada filtro de operación, tipo y zona tiene
-más de una página.
+| Cuenta                         | Caso que muestra                                                    |
+| ------------------------------ | ------------------------------------------------------------------- |
+| `lucia@inmobiliariadelsol.com` | ESTÁNDAR 13/20: vencidos, por vencer, los 3 motivos de pausa, bajar |
+| `martin@costapropiedades.com`  | BÁSICO con el cupo completo (5/5); subir de plan                    |
+| `valentina@urbanonorte.com`    | ESTÁNDAR 19/20 con un solo lugar: publicaciones simultáneas         |
+| `federico@altosdelrio.com`     | PREMIUM por encima del cupo (53/50), como lo deja la migración      |
+| `sofia@patiosur.com`           | 6 reservadas: la baja a BÁSICO se rechaza                           |
+| `diego@nordeltahomes.com`      | Bajó hace 12 días: otra baja se rechaza hasta cumplir 30 días       |
 
 ---
 
-## 1. Los planes y el uso del cupo · 2 min
+## 1. Plan y uso · 2 min
 
-**Lucía.** _Ingresar como vendedor_ → **Mi plan** (también `/plan`).
+**Qué muestra:** cada inmobiliaria tiene un plan, y los avisos activos (publicados + reservados) cuentan contra su
+cupo.
 
-- Arriba: plan **Estándar**, vigente desde (hace 70 días), barra **13 / 20** con "12 publicados · 1 reservado · 7
-  lugares libres". Explicar: _activos = publicados + reservados_.
-- En la navegación, a la derecha de las pestañas: el indicador **"ESTÁNDAR Avisos 13/20"**, visible en todo el panel.
-- Las 3 tarjetas (cupo, duración, precio), "Tu plan" marcado. "Vencen en los próximos 7 días" con dos avisos.
-- **Historial de cambios**: Básico → Estándar.
+**Cómo:** entrar como **Lucía** → pestaña **Mi plan** (`/plan`).
 
-## 2. El cupo · 4 min
+- [ ] En la navegación dice **"ESTÁNDAR Avisos 13/20"**.
+- [ ] Barra de uso 13/20, la fecha desde la que tiene el plan y el texto "12 publicados · 1 reservado".
+- [ ] Las 3 tarjetas (cupo, duración, precio), con Estándar marcada como "Tu plan".
+- [ ] El historial de cambios muestra Básico → Estándar.
+- [ ] Mientras carga se ve un esqueleto gris, no la pantalla en blanco.
 
-**Martín** (BÁSICO, 5/5). _Mis propiedades_:
+## 2. Sin cupo · 4 min
 
-- El borrador "Dúplex en Ostende": **Publicar deshabilitado** con el motivo — "Sin cupo: tu plan Básico permite 5
-  avisos activos y tenés 5" — y el link **Cambiar de plan**.
-- La pausada "Casa de veraneo para alquilar": lo mismo con **Republicar**. Tiene la etiqueta "Pausada por vos".
-- **`request.http` § 2**, de arriba hasta "Filtro Por vencer" inclusive (la interfaz no deja intentarlo, el
-  servidor tampoco): _Publicar sin cupo_ → **422
-  `QUOTA_EXCEEDED`** con `details: { quota: 5, active: 5 }`. _Transición inválida_ → **400 `INVALID_TRANSITION`**.
-  _Estado que no existe_ → **400**.
+**Qué muestra:** no se puede publicar ni republicar sin cupo libre, y el servidor también lo controla.
 
-**Federico** (Altos del Río), solo mostrar _Mi plan_: **53 / 50**, barra en rojo y el aviso "Tenés más avisos activos
-que los que permite tu plan. No se pausa ninguno, pero no vas a poder publicar ni republicar…". Así queda una
-inmobiliaria después de la migración: conserva todo, pero no puede publicar (`request.http` § 6 → 422).
+**Cómo:** entrar como **Martín** (Básico 5/5) → **Mis propiedades**.
+
+- [ ] El borrador tiene **Publicar** deshabilitado, con el texto "Sin cupo…" y el link **Cambiar de plan**.
+- [ ] La pausada tiene **Republicar** deshabilitado y la etiqueta "Pausada por vos".
+- [ ] En `request.http` § 2, "Publicar sin cupo" → **422 `QUOTA_EXCEEDED`**, con `quota: 5, active: 5`.
+- [ ] Transición inválida (borrador → vendida) → **400 `INVALID_TRANSITION`**.
+- [ ] Un estado que no existe → **400 `VALIDATION_ERROR`**.
+
+**Cómo:** entrar como **Federico** → **Mi plan**.
+
+- [ ] Dice **53/50**, con la barra en rojo y el aviso de que no puede publicar.
+- [ ] Ninguno de sus avisos se pausó: así quedan las inmobiliarias después de la migración.
 
 ## 3. Vencimiento · 5 min
 
-**Lucía**, _Mis propiedades_:
+**Qué muestra:**
 
-1. **"Monoambiente frente a plaza"**: en la base sigue `PUBLICADA` (el proceso no corrió), pero venció ayer. La
-   pantalla ya la trata como pausada: "Venció el … y ya no se ve en el listado. El sistema la pausa en el próximo
-   ciclo", y solo ofrece Republicar (`request.http`/consulta a la base para mostrar que sigue PUBLICADA, opcional).
-2. En otra pestaña, el **sitio público** (buscar "Monoambiente frente a plaza", o el sitio de la inmobiliaria): **no
-   aparece**. El vencimiento se respeta _antes_ de que corra el proceso.
-3. Correr el proceso: **`request.http` § 7** "Un ciclo" (o `bun run jobs:expire` en la terminal) → `expired: 1` (y
-   los de Urbano Norte), `warned: N`. Mostrar los **401** y **403** sin secreto / con secreto incorrecto.
-4. **Correrlo otra vez** → `expired: 0, warned: 0`: es **idempotente**.
-5. Volver a _Mis propiedades_ (refrescar): ahora es **"Pausada por vencimiento"**. _Historial_: la última entrada es
-   PAUSADA "· automático" (actor SISTEMA, motivo VENCIMIENTO).
-6. **Actividad** (el badge subió): "El aviso … **venció y se pausó**" y "… **vence en 3 días** (fecha). Renovalo…"
-   para "Departamento 2 ambientes con vista". El "3 ambientes a estrenar" (vence en 6 días) **no** generó otro aviso:
-   ya se le había mandado (una sola vez por publicación).
-7. Filtro **Por vencer** (botón o el select): solo los que vencen en ≤ 7 días, con el badge resaltado.
+- Un aviso vencido deja de verse **en el momento**, aunque el proceso no haya corrido.
+- El proceso lo pausa después, y correrlo de nuevo no hace nada (es idempotente).
+
+**Cómo:** entrar como **Lucía** → **Mis propiedades**. Hacerlo **antes** de tocar nada con Lucía o Valentina, porque
+cualquier acción de ellas también pausa sus vencidos.
+
+- [ ] "Monoambiente frente a plaza" venció ayer: se ve como pausado, con "Venció el … el sistema la pausa en el
+      próximo ciclo", y solo ofrece **Republicar**.
+- [ ] En el listado público (`/`), buscarlo: **no aparece**.
+- [ ] En la terminal, `bun run jobs:expire` → `expired` mayor a 0 y `warned` mayor a 0.
+- [ ] Correrlo **otra vez** → 0 y 0: no hace nada dos veces.
+- [ ] En `request.http` § 7, el endpoint del job sin secreto → **401**, y con un secreto incorrecto → **403**.
+- [ ] Refrescar Mis propiedades: ahora dice **"Pausada por vencimiento"**. En **Historial**, la última entrada es una
+      pausa automática del **sistema**.
+- [ ] En **Actividad** (el contador subió): "venció y se pausó" y "vence en 3 días".
+- [ ] El aviso que vence en 6 días **no** tiene un segundo "vence en": se manda una sola vez.
+- [ ] "Terreno en esquina" dice "Pausada por vencimiento" y otra dice "Pausada por vos": dos de los tres motivos.
 
 ## 4. Renovar y republicar · 4 min
 
-**Martín**, _Mis propiedades_ → **Por vencer**: "Casa con pileta a 3 cuadras del mar" (vence en 4 días) tiene
-**Renovar**. Click → toast "Aviso renovado · Ahora vence el …": ahora **vence en 34 días** (4 que le quedaban + 30 del plan, no 30
-desde hoy) y el botón desaparece (ya no está en la ventana). Con el filtro activo: **"No tenés avisos por vencer"**.
+**Qué muestra:**
 
-- **`request.http` § 2** (el id quedó guardado de la parte 2): "… y renovarlo otra vez" → **422 `RENEWAL_OUT_OF_WINDOW`** ("se puede renovar desde el …").
-  Renovar un borrador → **400 `INVALID_TRANSITION`**. Una de **otra inmobiliaria** (§ 3) → **403**. Un id que no existe → **404**.
+- Solo se renueva en los últimos 7 días, y la renovación suma días a la fecha que ya tenía.
+- Un vencido vuelve republicándolo.
 
-**Lucía**: el aviso que acaba de vencer (o "Terreno en esquina", pausado por vencimiento hace 10 días) →
-**Republicar**: vuelve a Publicada con **60 días nuevos** desde hoy (tiene lugar: 12/20).
+**Cómo:** entrar como **Martín** → **Mis propiedades** → filtro **Por vencer**.
+
+- [ ] Aparece solo "Casa con pileta…" (vence en 4 días), con el botón **Renovar**.
+- [ ] Al renovar sale el toast "Aviso renovado · Ahora vence el…": vence en **34 días** (4 + 30), no en 30.
+- [ ] El botón desaparece y el filtro muestra "No tenés avisos por vencer".
+- [ ] En `request.http` § 2, renovarlo otra vez → **422 `RENEWAL_OUT_OF_WINDOW`**. Renovar un borrador → **400**.
+- [ ] El aviso de otra inmobiliaria → **403**. Un id que no existe → **404**.
+
+**Cómo:** entrar como **Lucía** → el monoambiente o "Terreno en esquina" → **Republicar**.
+
+- [ ] Vuelve a Publicada, con 60 días contados **desde hoy**.
 
 ## 5. Subir de plan · 2 min
 
-**Martín** → _Mi plan_ → **Subir a Estándar**. El diálogo muestra la previsualización: Básico (5 · 30 días) → Estándar
-(20 · 60 días), "Se aplica en el momento. Tus avisos publicados conservan su fecha de vencimiento". Confirmar → toast, barra **5 / 20**, historial nuevo.
-En _Mis propiedades_ la "Casa con pileta" sigue venciendo en 34 días (**no** se recalcula) y el borrador ya se puede
-**Publicar** (con 60 días).
+**Qué muestra:** subir de plan se aplica en el momento y no cambia los vencimientos.
+
+**Cómo:** entrar como **Martín** → **Mi plan** → **Subir a Estándar** → confirmar.
+
+- [ ] La previsualización dice "Se aplica en el momento. Tus avisos conservan su fecha de vencimiento".
+- [ ] El indicador pasa a **5/20** y el historial tiene una fila nueva.
+- [ ] En Mis propiedades, "Casa con pileta" sigue venciendo en 34 días y el borrador ya se puede **Publicar**.
 
 ## 6. Bajar de plan eligiendo qué conservar · 5 min
 
-**Lucía** → _Mi plan_ → **Bajar a Básico**.
+**Qué muestra:**
 
-1. "Tenés 13 avisos activos y el plan Básico permite 5. Las reservadas se conservan siempre; de los publicados entran
-   **4**. Te marcamos los publicados más recientemente."
-2. La reservada "Casa con jardín y pileta" aparece **fija** (candado, no se puede desmarcar). Hay 4 marcados (los
-   publicados más recientes); el resto dice "Se pausa" y **no se puede marcar un quinto** ("Llegaste al máximo…").
-3. Cambiar la elección: desmarcar uno y marcar "Departamento 2 ambientes con vista".
-4. **Continuar** → confirmación **"Se pausarán N avisos"** con la lista. Mostrar que los botones se deshabilitan
-   mientras procesa. **Cambiar y pausar N** → toast.
-5. _Mi plan_: Básico, **5 / 5**, historial "Estándar → Básico · pausó N" con la lista. Indicador de la nav: 5/5.
-6. _Mis propiedades_: los pausados dicen **"Pausada por cambio de plan"**; los conservados **mantienen** su
-   vencimiento. Con eso quedan a la vista los **3 motivos** de pausa juntos.
-7. _Actividad_: "El cambio al plan Básico **pausó N avisos**: …" con los títulos.
+- Si los avisos no entran en el plan nuevo, el vendedor elige cuáles conserva.
+- Las reservadas nunca se pausan.
+- Todo pasa junto: plan, pausas, historial y actividad.
 
-Validaciones de la lista (`request.http` § 3, **antes** de este paso): avisos de otra inmobiliaria → **403**, un id
-inexistente → **404**, más de los que entran → **422 `KEEP_LIST_INVALID`**; y "sigue en ESTÁNDAR": un intento
-fallido no deja nada a medias.
+**Cómo:** entrar como **Lucía** → **Mi plan** → **Bajar a Básico**.
 
-## 7. Bajas que se rechazan · 3 min
+- [ ] La reservada aparece fija, con candado, sin poder desmarcarse.
+- [ ] Los publicados más recientes vienen marcados, y no deja marcar más de los que entran.
+- [ ] Cambiar la selección → **Continuar** → el mensaje dice **"Se pausarán N avisos"**, con la lista → confirmar.
+- [ ] Queda **5/5** y los demás dicen **"Pausada por cambio de plan"** (el tercer motivo).
+- [ ] En Actividad aparece "El cambio al plan Básico pausó N avisos: …".
+- [ ] El historial de `/plan` muestra el cambio nuevo.
+- [ ] En `request.http` § 3, conservar un aviso de otra inmobiliaria → **403**, uno que no existe → **404**, y más de
+      los que entran → **422 `KEEP_LIST_INVALID`**.
+- [ ] Mandar un campo de más (por ejemplo `"listingQuota": 999`) → **400**: el cupo lo pone el servidor.
 
-- **Sofía** (Patio Sur) → _Bajar a Básico_: "Tenés **6 propiedades reservadas** y el plan Básico permite 5… cerrá
-  alguna antes de bajar de plan." Solo hay **Entendido**: no se puede confirmar. Por API (§ 4): **422
-  `DOWNGRADE_RESERVED_EXCEED_QUOTA`**.
-- **Diego** (Nordelta) → _Mi plan_: historial "Premium → Estándar · pausó 3" de hace 12 días. _Bajar a Básico_:
-  "Solo se puede bajar de plan una vez cada 30 días… vas a poder desde el …". Por API (§ 5): **422
-  `DOWNGRADE_TOO_SOON`**. _Subir a Premium_ sí funciona.
+## 7. Bajas rechazadas · 3 min
 
-## 8. Concurrencia · 3 min
+**Qué muestra:**
 
-En la terminal (con `bun run dev` corriendo):
+- No se puede bajar si las reservadas solas no entran en el plan nuevo.
+- Solo se puede bajar una vez cada 30 días.
+
+**Cómo:** entrar como **Sofía** → **Mi plan** → **Bajar a Básico**.
+
+- [ ] Explica que tiene 6 reservadas y que no se pueden pausar. Solo hay un botón **Entendido**.
+- [ ] Por API (`request.http` § 4) → **422 `DOWNGRADE_RESERVED_EXCEED_QUOTA`**.
+
+**Cómo:** entrar como **Diego** → **Mi plan** → **Bajar a Básico**.
+
+- [ ] Dice "Solo se puede bajar de plan una vez cada 30 días…" y desde qué fecha podrá.
+- [ ] Por API (`request.http` § 5) → **422 `DOWNGRADE_TOO_SOON`**. Subir de plan sí lo deja.
+- [ ] Tiene 3 avisos con "Pausada por cambio de plan" de la baja de hace 12 días.
+
+## 8. Publicaciones simultáneas · 3 min
+
+**Qué muestra:**
+
+- Con un solo lugar libre, de dos publicaciones simultáneas solo una puede salir bien.
+- Lo mismo pasa con una baja de plan y una publicación al mismo tiempo.
+
+**Cómo:** en la terminal (Valentina tiene 19/20 y dos borradores):
 
 ```bash
-bun run demo:race
+bun run demo:race              # dos publicaciones a la vez, un solo lugar
+bun run demo:race -- downgrade # una baja de plan y una publicación a la vez
 ```
 
-Urbano Norte tiene **un** lugar libre (19/20); el script publica sus **dos** borradores **a la vez**:
+- [ ] La primera: una da **200** y la otra **422 `QUOTA_EXCEEDED`**. Termina en **20/20**, nunca 21/20.
+- [ ] La segunda: termina en **5/5**, nunca 6/5.
+- [ ] Explicar: cada operación bloquea primero la fila de la inmobiliaria (`SELECT … FOR UPDATE`), así que van de a
+      una.
 
-```
-  Departamento en pozo · Torre B -> 200 (69 ms) publicada
-  Departamento en pozo · Torre A -> 422 (73 ms) QUOTA_EXCEEDED: Tu plan Estándar permite 20 avisos activos y ya tenés 20…
-Después: Estándar: 20/20 avisos activos
-```
+## 9. Cierre · 2 min
 
-Una gana y la otra recibe el 422: **nunca** 21/20. Después:
+**Qué muestra:** documentación y detalles de experiencia de usuario.
 
-```bash
-bun run db:seed && bun run demo:race -- downgrade
-```
-
-Una **baja a Básico** y una **publicación** a la vez: la publicación espera a que termine el cambio de plan y se
-evalúa contra el plan **nuevo** → 422; queda **5/5**, nunca 6/5. (El mismo par de carreras está en los tests
-automáticos: `bun test tests/plans.test.ts`.)
-
-## 9. Contrato de la API · 2 min
-
-- <http://localhost:3000/api/docs>: **Swagger UI**. Mostrar `POST /api/agencies/me/plan-changes`: el DTO tiene solo
-  `plan` y `keepPropertyIds`; la tabla de errores 400/401/403/404/409/422 con sus códigos.
-- `request.http` § 2, "DTO: plan inexistente + intentar mandar el cupo" → **400**: `listingQuota` no se acepta; el
-  cupo, la duración y el precio los pone el servidor desde el catálogo.
-- `GET /api/properties` (§ 1): el listado público **no** expone `expiresAt` ni `pauseReason`.
+- [ ] `http://localhost:3000/api/docs` abre Swagger con los endpoints nuevos, los errores y ejemplos.
+- [ ] El listado público no devuelve `expiresAt` ni `pauseReason` (`request.http` § 1).
+- [ ] En vista celular, `/plan` y Mis propiedades se usan sin scroll horizontal.
+- [ ] Los errores salen en toasts, no con `alert`, y los botones se deshabilitan mientras procesan.
 
 ---
 
-**Si algo sale distinto**: `bun run db:seed` deja todo como al principio en segundos (no toca otras cuentas).
+**Total: 30 min.** Para repetir la demo desde cero: `bun run db:seed`.
