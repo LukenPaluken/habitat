@@ -21,6 +21,7 @@ const nextConfig: NextConfig = {
       { source: "/panel/consultas", destination: "/panel/inquiries" },
       { source: "/panel/actividad", destination: "/panel/activity" },
       { source: "/panel/reportes", destination: "/panel/reports" },
+      { source: "/plan", destination: "/panel/plan" },
     ];
   },
   images: {

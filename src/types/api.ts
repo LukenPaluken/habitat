@@ -4,6 +4,8 @@
 import type {
   Currency,
   OperationType,
+  PauseReason,
+  PlanCode,
   PropertySort,
   PropertyStatus,
   PropertyType,
@@ -12,6 +14,8 @@ import type {
 export type {
   Currency,
   OperationType,
+  PauseReason,
+  PlanCode,
   PropertySort,
   PropertyStatus,
   PropertyType,
@@ -149,7 +153,13 @@ export type VisitStatus =
   "Pendiente" | "Confirmada" | "Realizada" | "Cancelada" | "Rechazada";
 
 export type ActivityType =
-  "new_comment" | "new_visit" | "property_state_change" | "new_review";
+  | "new_comment"
+  | "new_visit"
+  | "property_state_change"
+  | "new_review"
+  | "listing_expiring"
+  | "listing_expired"
+  | "plan_change_paused";
 
 /** `GET /api/agencies/me`: the agency as its owner sees it. */
 export interface OwnAgency extends AgencyProfile {
@@ -162,6 +172,85 @@ export interface StatusChange {
   id: string;
   previousState: PropertyStatus | null;
   newState: PropertyStatus;
+  actor: "VENDEDOR" | "SISTEMA";
+  reason: PauseReason | null;
+  createdAt: string;
+}
+
+/** One of the seller's own properties ("Mis propiedades"): expiry included. */
+export interface OwnProperty extends PropertySummary {
+  expiresAt: string | null;
+  pauseReason: PauseReason | null;
+  publishedAt: string | null;
+  /** Expired, but the periodic job hasn't paused it yet. */
+  pendingExpiry: boolean;
+  /** What it already is for everybody: an expired PUBLICADA counts as PAUSADA. */
+  effectiveStatus: PropertyStatus;
+  effectivePauseReason: PauseReason | null;
+  daysToExpire: number | null;
+  renewable: boolean;
+  renewableFrom: string | null;
+}
+
+// --- plans ----------------------------------------------------------------------
+
+export interface Plan {
+  code: PlanCode;
+  name: string;
+  listingQuota: number;
+  listingDurationDays: number;
+  monthlyPrice: number;
+  currency: Currency;
+}
+
+export interface PlanUsage {
+  plan: Plan;
+  planSince: string;
+  activeCount: number;
+  published: number;
+  reserved: number;
+  quota: number;
+  available: number;
+  canPublish: boolean;
+  overQuota: boolean;
+  expiringSoon: {
+    id: string;
+    title: string;
+    expiresAt: string;
+    daysLeft: number;
+  }[];
+}
+
+export interface ListingRef {
+  id: string;
+  title: string;
+  status: PropertyStatus;
+  neighborhood: string;
+  publishedAt: string | null;
+  expiresAt: string | null;
+}
+
+export interface PlanChangePreview {
+  currentPlan: Plan;
+  targetPlan: Plan;
+  direction: "UPGRADE" | "DOWNGRADE" | "SAME";
+  allowed: boolean;
+  blocker: { code: string; message: string } | null;
+  activeCount: number;
+  reserved: ListingRef[];
+  published: (ListingRef & { keptByDefault: boolean })[];
+  slotsForPublished: number;
+  needsSelection: boolean;
+  pauseCount: number;
+  wouldPause: ListingRef[];
+}
+
+export interface PlanChangeRecord {
+  id: string;
+  previousPlan: { code: PlanCode; name: string };
+  newPlan: { code: PlanCode; name: string };
+  pausedCount: number;
+  pausedProperties: { id: string; title: string }[];
   createdAt: string;
 }
 

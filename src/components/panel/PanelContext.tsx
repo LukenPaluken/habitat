@@ -14,7 +14,8 @@ import {
   UNREAD_COUNT_URL,
   type UnreadCountResponse,
 } from "@/lib/api/activities";
-import type { OwnAgency } from "@/types/api";
+import { PLAN_USAGE_URL, type PlanUsageResponse } from "@/lib/api/plans";
+import type { OwnAgency, PlanUsage } from "@/types/api";
 
 const UNREAD_POLL_MS = 15_000;
 
@@ -26,6 +27,10 @@ interface PanelValue {
   unreadCount: number;
   /** Asks the API for the number again (after reading or on a timer). */
   refreshUnread: () => void;
+  /** Plan in force and how much of it is used ("Avisos 18/20"). */
+  usage: PlanUsage | null;
+  /** Ask again after publishing, pausing, renewing or changing plan. */
+  refreshUsage: () => void;
   logout: () => void;
 }
 
@@ -51,6 +56,7 @@ export function PanelProvider({
 }) {
   const { data, error, reload } = useFetch<OwnAgencyResponse>(OWN_AGENCY_URL);
   const [unreadCount, setUnreadCount] = useState(0);
+  const [usage, setUsage] = useState<PlanUsage | null>(null);
 
   const refreshUnread = useCallback(() => {
     getJson<UnreadCountResponse>(UNREAD_COUNT_URL)
@@ -60,10 +66,25 @@ export function PanelProvider({
       });
   }, []);
 
-  useEffect(() => {
+  const refreshUsage = useCallback(() => {
+    getJson<PlanUsageResponse>(PLAN_USAGE_URL)
+      .then(({ data: current }) => setUsage(current))
+      .catch(() => {
+        // Keeps the last value; the next action or tick refreshes it.
+      });
+  }, []);
+
+  // The unread badge and the plan usage are refreshed together: the expiry
+  // job can pause a listing (and add a notice) while the seller is here.
+  const refreshBadges = useCallback(() => {
     refreshUnread();
-  }, [refreshUnread]);
-  usePolling(refreshUnread, UNREAD_POLL_MS);
+    refreshUsage();
+  }, [refreshUnread, refreshUsage]);
+
+  useEffect(() => {
+    refreshBadges();
+  }, [refreshBadges]);
+  usePolling(refreshBadges, UNREAD_POLL_MS);
 
   if (error) {
     return (
@@ -87,6 +108,8 @@ export function PanelProvider({
         reloadAgency: reload,
         unreadCount,
         refreshUnread,
+        usage,
+        refreshUsage,
         logout,
       }}
     >

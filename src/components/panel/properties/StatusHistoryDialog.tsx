@@ -9,6 +9,7 @@ import {
 } from "@/lib/api/properties";
 import { formatDateTime } from "@/lib/format";
 import { STATUS_LABELS, STATUS_TONES } from "@/lib/property-options";
+import { MotivoPausaBadge } from "./MotivoPausaBadge";
 
 function HistoryList({ propertyId }: { propertyId: string }) {
   const { data, error, reload } = useFetch<StatusHistoryResponse>(
@@ -48,6 +49,10 @@ function HistoryList({ propertyId }: { propertyId: string }) {
           <Badge tone={STATUS_TONES[change.newState]}>
             {STATUS_LABELS[change.newState]}
           </Badge>
+          {change.reason && <MotivoPausaBadge reason={change.reason} />}
+          {change.actor === "SISTEMA" && (
+            <span className="text-xs text-slate-500">· automático</span>
+          )}
         </li>
       ))}
     </ol>

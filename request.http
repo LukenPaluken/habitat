@@ -1,0 +1,265 @@
+# Habitat · Planes y vencimiento de avisos: los pedidos de la demo que NO se
+# muestran desde la interfaz (validaciones del servidor, permisos, errores de
+# negocio y el proceso de vencimiento). El resto de la API está en api.http.
+#
+# Extensión "REST Client" de VS Code (o el cliente HTTP de JetBrains).
+#   1. bun run db:seed      (datos con fechas relativas a hoy)
+#   2. bun run dev
+#   3. Correr los pedidos de arriba hacia abajo: cada "login" reemplaza la
+#      cookie de sesión y los ids salen de las respuestas anteriores.
+#
+# Pedidos SIMULTÁNEOS: un cliente REST manda de a uno, así que la carrera se
+# corre con un script que los dispara a la vez:
+#   bun run demo:race               dos publicaciones, UN solo lugar libre
+#   bun run demo:race -- downgrade  baja de plan + publicación a la vez
+# (correr `bun run db:seed` antes de cada intento).
+
+@baseUrl = http://localhost:3000
+@json = application/json
+@cronSecret = habitat-demo-cron-secret
+
+###############################################################################
+# 1. Público: catálogo y listado
+###############################################################################
+
+### Catálogo de planes (sin sesión)  ->  200
+GET {{baseUrl}}/api/plans
+
+### Listado público: solo PUBLICADA no vencidas, sin expiresAt ni pauseReason  ->  200
+GET {{baseUrl}}/api/properties?limit=12&page=1
+
+### Sin sesión no hay "mi plan"  ->  401
+GET {{baseUrl}}/api/agencies/me/plan
+
+###############################################################################
+# 2. Costa Propiedades: BÁSICO con el cupo completo (5/5)
+###############################################################################
+
+### Login (contraseña de todas las cuentas del seed: habitat123)
+# @name loginCosta
+POST {{baseUrl}}/api/auth/sign-in/email
+Content-Type: {{json}}
+
+{ "email": "martin@costapropiedades.com", "password": "habitat123" }
+
+### Mi plan: 5/5, canPublish=false, y lo que vence en 7 días  ->  200
+GET {{baseUrl}}/api/agencies/me/plan
+
+### Su borrador (para intentar publicarlo)
+# @name costaDrafts
+GET {{baseUrl}}/api/agencies/me/properties?status=BORRADOR
+
+### Publicar sin cupo  ->  422 QUOTA_EXCEEDED (dice cupo y avisos activos)
+PATCH {{baseUrl}}/api/properties/{{costaDrafts.response.body.data[0].id}}/status
+Content-Type: {{json}}
+
+{ "status": "PUBLICADA" }
+
+### Transición inválida (BORRADOR -> VENDIDA)  ->  400 INVALID_TRANSITION
+PATCH {{baseUrl}}/api/properties/{{costaDrafts.response.body.data[0].id}}/status
+Content-Type: {{json}}
+
+{ "status": "VENDIDA" }
+
+### Estado que no existe  ->  400 VALIDATION_ERROR
+PATCH {{baseUrl}}/api/properties/{{costaDrafts.response.body.data[0].id}}/status
+Content-Type: {{json}}
+
+{ "status": "VOLANDO" }
+
+### Filtro "Por vencer" de Mis propiedades  ->  200
+# @name costaExpiring
+GET {{baseUrl}}/api/agencies/me/properties?expiring=true
+
+### Renovar DENTRO de los últimos 7 días  ->  200 (nuevo expiresAt = actual + 30 días)
+POST {{baseUrl}}/api/properties/{{costaExpiring.response.body.data[0].id}}/renewal
+
+### ... y renovarlo otra vez: ahora le quedan más de 7 días  ->  422 RENEWAL_OUT_OF_WINDOW
+POST {{baseUrl}}/api/properties/{{costaExpiring.response.body.data[0].id}}/renewal
+
+### Renovar un borrador  ->  400 INVALID_TRANSITION
+POST {{baseUrl}}/api/properties/{{costaDrafts.response.body.data[0].id}}/renewal
+
+### Renovar algo que no existe  ->  404
+POST {{baseUrl}}/api/properties/00000000-0000-4000-8000-000000000000/renewal
+
+### Id mal formado  ->  400
+POST {{baseUrl}}/api/properties/no-es-un-uuid/renewal
+
+### Cambiar al mismo plan  ->  422 PLAN_UNCHANGED
+POST {{baseUrl}}/api/agencies/me/plan-changes
+Content-Type: {{json}}
+
+{ "plan": "BASICO" }
+
+### DTO: plan inexistente + intentar mandar el cupo  ->  400 (el cupo lo pone el servidor)
+POST {{baseUrl}}/api/agencies/me/plan-changes
+Content-Type: {{json}}
+
+{ "plan": "ORO", "listingQuota": 999, "monthlyPrice": 0 }
+
+### DTO: keepPropertyIds con un id inválido y repetidos  ->  400
+POST {{baseUrl}}/api/agencies/me/plan-changes
+Content-Type: {{json}}
+
+{ "plan": "PREMIUM", "keepPropertyIds": ["x", "x"] }
+
+### Previsualizar subir a PREMIUM (no escribe nada)  ->  200, direction UPGRADE, pauseCount 0
+GET {{baseUrl}}/api/agencies/me/plan-changes/preview?plan=PREMIUM
+
+###############################################################################
+# 3. Inmobiliaria del Sol: ESTÁNDAR, la que baja a BÁSICO en la demo
+###############################################################################
+
+### Login
+POST {{baseUrl}}/api/auth/sign-in/email
+Content-Type: {{json}}
+
+{ "email": "lucia@inmobiliariadelsol.com", "password": "habitat123" }
+
+### Una propiedad PUBLICADA con más de 7 días (para "fuera de término")
+# @name solFar
+GET {{baseUrl}}/api/agencies/me/properties?status=PUBLICADA&sort=date_desc&limit=1
+
+### Renovar con más de 7 días por delante  ->  422 RENEWAL_OUT_OF_WINDOW (dice desde cuándo se puede)
+POST {{baseUrl}}/api/properties/{{solFar.response.body.data[0].id}}/renewal
+
+### Renovar una propiedad de OTRA inmobiliaria (la de Costa)  ->  403
+POST {{baseUrl}}/api/properties/{{costaExpiring.response.body.data[0].id}}/renewal
+
+### Previsualizar bajar a BÁSICO: needsSelection, reservadas fijas, cuáles se pausarían  ->  200
+# @name solPreview
+GET {{baseUrl}}/api/agencies/me/plan-changes/preview?plan=BASICO
+
+### Bajar conservando avisos de OTRA inmobiliaria  ->  403
+POST {{baseUrl}}/api/agencies/me/plan-changes
+Content-Type: {{json}}
+
+{ "plan": "BASICO", "keepPropertyIds": ["{{costaExpiring.response.body.data[0].id}}"] }
+
+### Bajar conservando un aviso que no existe  ->  404
+POST {{baseUrl}}/api/agencies/me/plan-changes
+Content-Type: {{json}}
+
+{ "plan": "BASICO", "keepPropertyIds": ["00000000-0000-4000-8000-000000000000"] }
+
+### Bajar conservando MÁS de los que entran (5 publicados, entran 4)  ->  422 KEEP_LIST_INVALID
+POST {{baseUrl}}/api/agencies/me/plan-changes
+Content-Type: {{json}}
+
+{
+  "plan": "BASICO",
+  "keepPropertyIds": [
+    "{{solPreview.response.body.data.published[0].id}}",
+    "{{solPreview.response.body.data.published[1].id}}",
+    "{{solPreview.response.body.data.published[2].id}}",
+    "{{solPreview.response.body.data.published[3].id}}",
+    "{{solPreview.response.body.data.published[4].id}}"
+  ]
+}
+
+### (Ninguno de los intentos fallidos dejó nada: sigue en ESTÁNDAR con los mismos avisos)
+GET {{baseUrl}}/api/agencies/me/plan
+
+###############################################################################
+# 4. Patio Sur: 6 RESERVADAS > cupo de BÁSICO  ->  la baja se rechaza
+###############################################################################
+
+### Login
+POST {{baseUrl}}/api/auth/sign-in/email
+Content-Type: {{json}}
+
+{ "email": "sofia@patiosur.com", "password": "habitat123" }
+
+### Previsualizar: allowed=false, blocker DOWNGRADE_RESERVED_EXCEED_QUOTA  ->  200
+GET {{baseUrl}}/api/agencies/me/plan-changes/preview?plan=BASICO
+
+### Intentar igual  ->  422 DOWNGRADE_RESERVED_EXCEED_QUOTA
+POST {{baseUrl}}/api/agencies/me/plan-changes
+Content-Type: {{json}}
+
+{ "plan": "BASICO" }
+
+###############################################################################
+# 5. Nordelta Homes: ya bajó de plan hace 12 días
+###############################################################################
+
+### Login
+POST {{baseUrl}}/api/auth/sign-in/email
+Content-Type: {{json}}
+
+{ "email": "diego@nordeltahomes.com", "password": "habitat123" }
+
+### Historial: PREMIUM -> ESTÁNDAR (pausó 3) y BÁSICO -> PREMIUM  ->  200
+# @name diegoHistory
+GET {{baseUrl}}/api/agencies/me/plan-changes
+
+### Un cambio del historial (la URL del Location de un 201)  ->  200
+GET {{baseUrl}}/api/agencies/me/plan-changes/{{diegoHistory.response.body.data[0].id}}
+
+### Un cambio que no existe  ->  404
+GET {{baseUrl}}/api/agencies/me/plan-changes/00000000-0000-4000-8000-000000000000
+
+### Bajar otra vez antes de 30 días  ->  422 DOWNGRADE_TOO_SOON (dice desde cuándo)
+POST {{baseUrl}}/api/agencies/me/plan-changes
+Content-Type: {{json}}
+
+{ "plan": "BASICO" }
+
+### Subir sí se puede cuando quiera  ->  201
+POST {{baseUrl}}/api/agencies/me/plan-changes
+Content-Type: {{json}}
+
+{ "plan": "PREMIUM" }
+
+###############################################################################
+# 6. Altos del Río: 53 activos con cupo 50 (como lo deja la migración)
+###############################################################################
+
+### Login
+POST {{baseUrl}}/api/auth/sign-in/email
+Content-Type: {{json}}
+
+{ "email": "federico@altosdelrio.com", "password": "habitat123" }
+
+### overQuota=true: conserva todo, pero no puede publicar  ->  200
+GET {{baseUrl}}/api/agencies/me/plan
+
+### Su borrador
+# @name altosDrafts
+GET {{baseUrl}}/api/agencies/me/properties?status=BORRADOR
+
+### Publicar estando por encima del cupo  ->  422 QUOTA_EXCEEDED
+PATCH {{baseUrl}}/api/properties/{{altosDrafts.response.body.data[0].id}}/status
+Content-Type: {{json}}
+
+{ "status": "PUBLICADA" }
+
+###############################################################################
+# 7. El proceso de vencimiento (lo corre el servidor solo; esto es "a mano")
+###############################################################################
+
+### Sin el header  ->  401
+POST {{baseUrl}}/api/jobs/listing-expiration
+
+### Secreto incorrecto  ->  403
+POST {{baseUrl}}/api/jobs/listing-expiration
+x-cron-secret: otro
+
+### Un ciclo: pausa los vencidos y avisa los que vencen en 7 días  ->  200 { expired, warned }
+POST {{baseUrl}}/api/jobs/listing-expiration
+x-cron-secret: {{cronSecret}}
+
+### Otra vez: idempotente  ->  200 { expired: 0, warned: 0 }
+POST {{baseUrl}}/api/jobs/listing-expiration
+x-cron-secret: {{cronSecret}}
+
+###############################################################################
+# 8. Documentación
+###############################################################################
+
+### OpenAPI (Swagger UI en {{baseUrl}}/api/docs)
+GET {{baseUrl}}/api/openapi.json
+
+### Swagger UI (la misma especificación, para leerla en el navegador)
+GET {{baseUrl}}/api/docs

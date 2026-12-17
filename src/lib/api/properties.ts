@@ -5,6 +5,7 @@ import type {
   PaginatedResponse,
   PropertyDetail,
   PropertyInput,
+  OwnProperty,
   PropertyStatus,
   PropertySummary,
   PropertyImage,
@@ -16,6 +17,7 @@ import { del, patch, post, put } from "./client";
 // Properties: what the public sees and what the owner manages.
 
 export type PropertyListResponse = PaginatedResponse<PropertySummary>;
+export type OwnPropertyListResponse = PaginatedResponse<OwnProperty>;
 export type PropertyDetailResponse = ApiResponse<PropertyDetail>;
 export type StatusHistoryResponse = ApiResponse<StatusChange[]>;
 
@@ -35,14 +37,18 @@ export const requestVisit = (propertyId: string, input: VisitRequestInput) =>
 
 // --- the seller (needs a session) ----------------------------------------------------
 
-/** "Mis propiedades": every status, optionally narrowed to one. */
+/** "Mis propiedades": every status, one status, or "Por vencer" (`expiring`). */
 export const ownPropertiesUrl = (
-  status: PropertyStatus | "",
+  status: PropertyStatus | "" | "POR_VENCER",
   page: number,
   limit: number
 ) =>
   `/api/agencies/me/properties?page=${page}&limit=${limit}${
-    status ? `&status=${status}` : ""
+    status === "POR_VENCER"
+      ? "&expiring=true&sort=date_asc"
+      : status
+        ? `&status=${status}`
+        : ""
   }`;
 
 export const statusHistoryUrl = (id: string) =>
@@ -57,9 +63,11 @@ export const updateProperty = (
 ) => patch<{ id: string }>(propertyUrl(id), input);
 
 export const changePropertyStatus = (id: string, status: PropertyStatus) =>
-  patch<{ id: string; status: PropertyStatus }>(`${propertyUrl(id)}/status`, {
-    status,
-  });
+  patch<OwnProperty>(`${propertyUrl(id)}/status`, { status });
+
+/** Only in the last 7 days of a published listing. */
+export const renewProperty = (id: string) =>
+  post<OwnProperty>(`${propertyUrl(id)}/renewal`);
 
 // The gallery.
 export const addImage = (propertyId: string, imageUrl: string) =>

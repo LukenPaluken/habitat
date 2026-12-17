@@ -68,16 +68,24 @@ export const changeStatus = handler<IdParams>(async (request, { params }) => {
   return ok(await propertyService.changeStatus(agency.id, id, status));
 });
 
-// GET /api/agencies/me/properties  (every status, for "Mis propiedades")
+// GET /api/agencies/me/properties?status=&expiring=true  ("Mis propiedades")
 export const listOwn = handler(async (request) => {
   const { agency } = await requireAgency();
-  const { status, ...listing } = myPropertiesQuerySchema.parse(
+  const { status, expiring, ...listing } = myPropertiesQuerySchema.parse(
     queryOf(request)
   );
 
   return paginated(
-    await propertyService.listOwn(agency.id, { status }, listing)
+    await propertyService.listOwn(agency.id, { status, expiring }, listing)
   );
+});
+
+// POST /api/properties/:id/renewal  (only in the last 7 days of a PUBLICADA)
+export const renew = handler<IdParams>(async (_request, { params }) => {
+  const id = uuidParam((await params).id);
+  const { agency } = await requireAgency();
+
+  return ok(await propertyService.renew(agency.id, id));
 });
 
 // GET /api/properties/:id/status-history  (the owner's audit log, oldest first)

@@ -1,18 +1,18 @@
-import { ExternalLink, History, ImageOff, Pencil } from "lucide-react";
+import { ExternalLink, History, Pencil, RefreshCw } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
-import { Badge } from "@/components/ui/Badge";
 import { Button, buttonStyles } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
-import { RemoteImage } from "@/components/ui/RemoteImage";
+import { useToast } from "@/components/ui/Toast";
 import { useAction } from "@/hooks/useAction";
-import { changePropertyStatus } from "@/lib/api/properties";
-import { formatPrice } from "@/lib/format";
+import { isStaleStateError, type ApiError } from "@/lib/api/client";
+import { changePropertyStatus, renewProperty } from "@/lib/api/properties";
+import { formatDateTime } from "@/lib/format";
 import { isEditable } from "@/lib/property-lifecycle";
-import { coverImageOf } from "@/lib/property-images";
-import { STATUS_LABELS, STATUS_TONES } from "@/lib/property-options";
 import { statusActionsFor, type StatusAction } from "@/lib/property-actions";
-import type { PropertySummary } from "@/types/api";
+import type { OwnProperty } from "@/types/api";
+import { usePanel } from "../PanelContext";
+import { OwnPropertySummary } from "./OwnPropertySummary";
 import { StatusHistoryDialog } from "./StatusHistoryDialog";
 
 /** One of the seller's properties: its data, and only the buttons that are valid now. */
@@ -20,23 +20,62 @@ export function OwnPropertyRow({
   property,
   onChanged,
 }: {
-  property: PropertySummary;
+  property: OwnProperty;
   onChanged: () => void;
 }) {
+  const toast = useToast();
+  const { usage, refreshUsage } = usePanel();
   const [asking, setAsking] = useState<StatusAction | null>(null);
   const [showHistory, setShowHistory] = useState(false);
 
-  const change = useAction((action: StatusAction) =>
-    changePropertyStatus(property.id, action.target)
+  // Whatever failed because the screen was stale (the last slot was taken,
+  // the listing expired, another tab changed it): say why and show what is
+  // true now, without the seller having to reload.
+  function onFailure(error: ApiError) {
+    toast.error(error.message, "No se pudo completar");
+    if (isStaleStateError(error)) {
+      onChanged();
+      refreshUsage();
+    }
+  }
+
+  const change = useAction(
+    (action: StatusAction) => changePropertyStatus(property.id, action.target),
+    onFailure
   );
-  const cover = coverImageOf(property.images);
-  const actions = statusActionsFor(property);
+  const renew = useAction(() => renewProperty(property.id), onFailure);
+
+  // An expired listing the job hasn't paused yet is already paused for
+  // everybody else: it is shown, and handled, as such.
+  const status = property.effectiveStatus;
+  const actions = statusActionsFor({
+    status,
+    operationType: property.operationType,
+  });
+  const noRoom = usage !== null && !usage.canPublish;
+  const busy = change.isPending || renew.isPending;
 
   async function apply(action: StatusAction) {
     // Only a success touches the screen: if the API refuses, the old state stays.
     if (await change.run(action)) {
       setAsking(null);
+      toast.success(
+        `"${property.title}": ${action.label.toLowerCase()} listo.`
+      );
       onChanged();
+      refreshUsage();
+    }
+  }
+
+  async function doRenew() {
+    const renewed = await renew.run(undefined);
+    if (renewed?.expiresAt) {
+      toast.success(
+        `Ahora vence el ${formatDateTime(renewed.expiresAt)}.`,
+        "Aviso renovado"
+      );
+      onChanged();
+      refreshUsage();
     }
   }
 
@@ -50,56 +89,12 @@ export function OwnPropertyRow({
     change.reset();
   }
 
-  // The API refuses an invalid move with a 400, and a lost race with a 409: both
-  // mean "that change is not possible right now".
-  const refused = change.error?.status === 400 || change.error?.status === 409;
-  const refusal = refused
-    ? "El estado de la propiedad no permite ese cambio ahora mismo."
-    : change.error?.message;
-
   return (
     <li className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
-      <div className="flex gap-3">
-        <div className="relative size-20 shrink-0 overflow-hidden rounded-lg bg-slate-100 sm:size-24">
-          {cover ? (
-            <RemoteImage
-              src={cover.imageUrl}
-              alt=""
-              sizes="96px"
-              className="object-cover"
-            />
-          ) : (
-            <ImageOff
-              aria-hidden
-              className="absolute inset-0 m-auto size-6 text-slate-400"
-            />
-          )}
-        </div>
-        <div className="min-w-0 flex-1 space-y-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 className="min-w-0 break-words font-semibold text-slate-900">
-              {property.title}
-            </h2>
-            <Badge tone={STATUS_TONES[property.status]}>
-              {STATUS_LABELS[property.status]}
-            </Badge>
-          </div>
-          <p className="text-sm text-slate-600">
-            {property.operationType} · {property.propertyType} ·{" "}
-            {property.neighborhood}
-          </p>
-          <p className="font-medium text-slate-900">
-            {formatPrice(
-              property.price,
-              property.currency,
-              property.operationType
-            )}
-          </p>
-        </div>
-      </div>
+      <OwnPropertySummary property={property} />
 
       <div className="flex flex-wrap gap-2">
-        {isEditable(property.status) && (
+        {isEditable(status) && (
           <Link
             href={`/panel/propiedades/${property.id}/editar`}
             className={buttonStyles("secondary", "sm")}
@@ -108,22 +103,40 @@ export function OwnPropertyRow({
             Editar
           </Link>
         )}
-        {actions.map((action) => (
+        {property.renewable && (
           <Button
-            key={action.target}
             size="sm"
-            variant={action.target === "PUBLICADA" ? "primary" : "secondary"}
-            isLoading={change.isPending && !action.needsConfirm}
-            onClick={() => choose(action)}
+            onClick={() => void doRenew()}
+            isLoading={renew.isPending}
+            disabled={busy}
           >
-            {action.label}
+            <RefreshCw aria-hidden className="size-4" />
+            Renovar
           </Button>
-        ))}
+        )}
+        {actions.map((action) => {
+          const takesSlot = action.target === "PUBLICADA";
+          return (
+            <Button
+              key={action.target}
+              size="sm"
+              variant={takesSlot ? "primary" : "secondary"}
+              isLoading={change.isPending && !action.needsConfirm}
+              disabled={busy || (takesSlot && noRoom)}
+              aria-describedby={
+                takesSlot && noRoom ? `no-room-${property.id}` : undefined
+              }
+              onClick={() => choose(action)}
+            >
+              {action.label}
+            </Button>
+          );
+        })}
         <Button size="sm" variant="ghost" onClick={() => setShowHistory(true)}>
           <History aria-hidden className="size-4" />
           Historial
         </Button>
-        {property.status === "PUBLICADA" && (
+        {status === "PUBLICADA" && (
           <Link
             href={`/propiedades/${property.id}`}
             className={buttonStyles("ghost", "sm")}
@@ -134,9 +147,16 @@ export function OwnPropertyRow({
         )}
       </div>
 
-      {refusal && !asking && (
-        <p role="alert" className="text-sm text-red-600">
-          {refusal}
+      {noRoom && actions.some((a) => a.target === "PUBLICADA") && usage && (
+        <p id={`no-room-${property.id}`} className="text-sm text-slate-600">
+          Sin cupo: tu plan {usage.plan.name} permite {usage.quota} avisos
+          activos y tenés {usage.activeCount}.{" "}
+          <Link
+            href="/plan"
+            className="font-medium text-brand-700 underline-offset-2 hover:underline"
+          >
+            Cambiar de plan
+          </Link>
         </p>
       )}
 
@@ -146,7 +166,7 @@ export function OwnPropertyRow({
         message={`¿${asking?.label} "${property.title}"? ${asking?.warning ?? ""}`}
         confirmLabel={asking?.label ?? ""}
         isLoading={change.isPending}
-        error={refusal}
+        error={change.error?.message}
         onConfirm={() => asking && void apply(asking)}
         onCancel={closeDialog}
       />

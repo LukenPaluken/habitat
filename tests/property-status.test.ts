@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, it } from "bun:test";
-import { ForbiddenError, ValidationError } from "@/lib/errors";
+import { BusinessRuleError, ForbiddenError } from "@/lib/errors";
 import { errorResponse } from "@/controllers/http";
 import { allowedTransitions } from "@/lib/property-lifecycle";
 import * as propertyService from "@/services/property.service";
@@ -47,23 +47,24 @@ describe("changing the status of a property", () => {
 
     await expectError(
       propertyService.changeStatus(agency.id, property.id, "VENDIDA"),
-      ValidationError
+      BusinessRuleError
     );
 
     const after = await propertyService.getDetail(property.id, agency.id);
     expect(after.status).toBe("BORRADOR");
   });
 
-  it("answers an invalid move with a 400", async () => {
+  it("answers an invalid move with a 400 INVALID_TRANSITION", async () => {
     const { agency } = await createSeller();
     const property = await createProperty(agency.id);
 
     const error = await expectError(
       propertyService.changeStatus(agency.id, property.id, "VENDIDA"),
-      ValidationError
+      BusinessRuleError
     );
 
     expect(errorResponse(error).status).toBe(400);
+    expect(error.code).toBe("INVALID_TRANSITION");
   });
 
   it("refuses VENDIDA on an Alquiler and ALQUILADA on a Venta", async () => {
@@ -76,7 +77,7 @@ describe("changing the status of a property", () => {
 
     await expectError(
       propertyService.changeStatus(agency.id, rental.id, "VENDIDA"),
-      ValidationError
+      BusinessRuleError
     );
     expect(
       (await propertyService.changeStatus(agency.id, rental.id, "ALQUILADA"))
@@ -99,7 +100,7 @@ describe("changing the status of a property", () => {
     expect(cancelled.status).toBe("CANCELADA");
     await expectError(
       propertyService.changeStatus(agency.id, property.id, "PUBLICADA"),
-      ValidationError
+      BusinessRuleError
     );
   });
 

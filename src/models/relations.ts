@@ -8,6 +8,8 @@ import { propertyStateHistory } from "./property-state-history.model";
 import { comments } from "./comment.model";
 import { visitRequests } from "./visit-request.model";
 import { activities } from "./activity.model";
+import { plans } from "./plan.model";
+import { planChangePausedProperties, planChanges } from "./cambio-plan.model";
 
 // MODEL layer: every Drizzle relation lives here (and not next to each table)
 // so the entity files never import each other in a cycle. These enable
@@ -21,7 +23,48 @@ export const agenciesRelations = relations(agencies, ({ one, many }) => ({
   properties: many(properties),
   reviews: many(reviews),
   activities: many(activities),
+  plan: one(plans, {
+    fields: [agencies.planCode],
+    references: [plans.code],
+  }),
+  planChanges: many(planChanges),
 }));
+
+export const plansRelations = relations(plans, ({ many }) => ({
+  agencies: many(agencies),
+}));
+
+export const planChangesRelations = relations(planChanges, ({ one, many }) => ({
+  agency: one(agencies, {
+    fields: [planChanges.agencyId],
+    references: [agencies.id],
+  }),
+  previousPlan: one(plans, {
+    fields: [planChanges.previousPlanCode],
+    references: [plans.code],
+    relationName: "previousPlan",
+  }),
+  newPlan: one(plans, {
+    fields: [planChanges.newPlanCode],
+    references: [plans.code],
+    relationName: "newPlan",
+  }),
+  pausedProperties: many(planChangePausedProperties),
+}));
+
+export const planChangePausedPropertiesRelations = relations(
+  planChangePausedProperties,
+  ({ one }) => ({
+    planChange: one(planChanges, {
+      fields: [planChangePausedProperties.planChangeId],
+      references: [planChanges.id],
+    }),
+    property: one(properties, {
+      fields: [planChangePausedProperties.propertyId],
+      references: [properties.id],
+    }),
+  })
+);
 
 export const reviewsRelations = relations(reviews, ({ one }) => ({
   agency: one(agencies, {
